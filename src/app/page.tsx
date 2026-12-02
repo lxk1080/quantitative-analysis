@@ -364,13 +364,13 @@ export default function HomePage() {
         <Metric label="待处理任务" value={String(status.pendingJobs)} />
       </section>
       <section className="buttons action-toolbar">
-        <Link className="button-link" href="/stocks">
+        <Link className="button-link" href="/stocks" target="_blank" rel="noopener noreferrer">
           浏览股票数据
         </Link>
         <button onClick={startSync} disabled={busy}>
           同步历史与今日数据
         </button>
-        <Link className="button-link history-watchlist-link" href="/watchlists">历史自选记录</Link>
+        <Link className="button-link history-watchlist-link" href="/watchlists" target="_blank" rel="noopener noreferrer">历史自选记录</Link>
         <button
           className="primary"
           onClick={runScreening}

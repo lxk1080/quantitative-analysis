@@ -79,9 +79,16 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
         return _result(condition, "matched" if matched else "not_matched", {"daily_returns": changes}, f"连续 {days} 天涨幅{'均在' if matched else '未全部在'} {lower:g}% 到 {upper:g}%")
 
     if kind == "interval_return_below":
-        days, maximum = int(condition.get("days", 4)), float(condition.get("maximum", 0)); bars = context.get("bars", [])[-days:]
-        if days <= 0 or len(bars) < days or bars[0].get("open_qfq") is None or float(bars[0]["open_qfq"]) <= 0: return _unavailable(condition, "日线不足，无法计算区间涨幅")
-        change = (float(bars[-1]["close_qfq"]) / float(bars[0]["open_qfq"]) - 1) * 100
+        days = int(condition.get("days", 4))
+        maximum = float(condition.get("maximum", 0))
+        bars = context.get("bars", [])
+        if days <= 0 or len(bars) < days + 1:
+            return _unavailable(condition, "日线不足，无法计算区间涨幅")
+        baseline_close = bars[-days - 1].get("close_qfq")
+        last_close = bars[-1].get("close_qfq")
+        if baseline_close is None or float(baseline_close) <= 0 or last_close is None:
+            return _unavailable(condition, "缺少有效收盘价，无法计算区间涨幅")
+        change = (float(last_close) / float(baseline_close) - 1) * 100
         return _result(condition, "matched" if change < maximum else "not_matched", {"interval_return": change}, f"最近 {days} 个交易日区间涨幅 {change:.2f}%")
 
     if kind == "volume_ratio_days_ago":

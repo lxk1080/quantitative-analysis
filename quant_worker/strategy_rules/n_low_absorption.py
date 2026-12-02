@@ -23,8 +23,7 @@ def _limit_price(pre_close: float, ratio: Decimal) -> Decimal:
 def evaluate_n_low_absorption(condition: dict[str, Any], context: dict[str, Any]) -> Any:
     """Evaluate a four-day pullback after a limit-up day.
 
-    The limit-up day is four completed trading days before the latest bar and
-    is not included in the following four-day interval-return calculation.
+    The limit-up day's close is the baseline for the following four trading days.
     """
     security = context.get("security", {})
     code = str(security.get("code", ""))
@@ -40,14 +39,16 @@ def evaluate_n_low_absorption(condition: dict[str, Any], context: dict[str, Any]
     raw_close, pre_close = limit_up_bar.get("raw_close"), limit_up_bar.get("pre_close")
     if raw_close is None or pre_close is None or float(pre_close) <= 0:
         return _result(condition, "unavailable", {"limit_up_date": limit_up_bar.get("trade_date")}, "缺少涨停日原始价格")
-    if any(item.get("close_qfq") is None for item in interval_bars):
-        return _result(condition, "unavailable", {}, "最近 4 个交易日缺少收盘价")
+    last_close = interval_bars[-1].get("close_qfq")
+    if last_close is None:
+        return _result(condition, "unavailable", {}, "区间最后一日缺少收盘价")
 
     limit_price = _limit_price(float(pre_close), _limit_ratio(code))
     is_limit_up = Decimal(str(raw_close)) + Decimal("0.005") >= limit_price
-    first_open = interval_bars[0].get("open_qfq")
-    last_close = float(interval_bars[-1]["close_qfq"])
-    interval_return = (last_close - float(first_open)) / float(first_open) if first_open is not None and float(first_open) > 0 else None
+    baseline_close = limit_up_bar.get("close_qfq")
+    interval_return = None
+    if baseline_close is not None and float(baseline_close) > 0:
+        interval_return = float(last_close) / float(baseline_close) - 1
     values = {
         "limit_up_date": limit_up_bar.get("trade_date"),
         "limit_price": float(limit_price),
@@ -57,7 +58,7 @@ def evaluate_n_low_absorption(condition: dict[str, Any], context: dict[str, Any]
         "interval_return": interval_return,
     }
     if interval_return is None:
-        return _result(condition, "unavailable", values, "最近 4 个交易日首日开盘价无效")
+        return _result(condition, "unavailable", values, "区间首日前一根 K 线的收盘价无效")
     if not is_limit_up:
         return _result(condition, "not_matched", values, "4 个交易日前未涨停")
     if interval_return >= 0:
