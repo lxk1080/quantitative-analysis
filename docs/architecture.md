@@ -70,11 +70,14 @@ scripts/dev.mjs                  本地开发服务器启动脚本
 
 ### 4.1 同步
 
-1. 页面调用 `POST /api/jobs/daily-sync`。
+1. 用户点击「同步历史与今日数据」，页面调用 `POST /api/jobs/daily-sync`。
 2. API 在 `sync_jobs` 中创建或复用日线同步任务。
 3. API 按需启动一次 `python -m quant_worker.cli worker`。
-4. Worker 刷新证券池、同步日线、重建前复权数据、计算指标，并保留最近 90 个交易日。
-5. 页面轮询 `GET /api/jobs/:id` 显示进度。
+4. Worker 通过 AKShare 刷新 SQLite 的 `securities` 表。股票名单按腾讯 → 东方财富 → 新浪的顺序取第一个可用来源。
+5. Worker 以刷新后的本地活跃名单（含 ST）为范围，通过 Tushare 按日期获取待同步日线，重建前复权数据和指标，并保留每只股票最近 90 条有效日线。
+6. 页面轮询 `GET /api/jobs/:id` 显示进度。
+
+盘中快照单独通过 AKShare 获取，来源顺序为新浪 → 东方财富 → 腾讯，保存到 `caches` 的 JSON 文件。
 
 ### 4.2 筛选
 

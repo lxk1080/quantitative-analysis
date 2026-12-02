@@ -50,11 +50,11 @@ def _upsert_securities(connection: sqlite3.Connection, securities: Iterable[Secu
 
 
 def _refresh_universe(connection: sqlite3.Connection, job_id: str, provider: AkshareProvider) -> list[str]:
-    _write_audit(connection, job_id, "universe_start", "Refreshing non-ST A-share universe from AKShare", provider.name)
+    _write_audit(connection, job_id, "universe_start", "Refreshing A-share universe from AKShare", provider.name)
     securities = provider.list_securities()
     _upsert_securities(connection, securities)
     codes = [item.code for item in securities]
-    _write_audit(connection, job_id, "universe_finished", f"non-ST A-share universe: {len(codes)}", provider.name)
+    _write_audit(connection, job_id, "universe_finished", f"A-share universe: {len(codes)}", provider.name)
     return codes
 
 
@@ -182,7 +182,7 @@ def sync_history_if_needed(connection: sqlite3.Connection, job_id: str, codes: l
                 _mark_st_history_date(connection, target_date, len(rows))
             fetched_dates += 1
             raw_count += saved
-            _write_audit(connection, job_id, "history_date_saved", f"{target_date}: {saved} non-ST rows", provider.name)
+            _write_audit(connection, job_id, "history_date_saved", f"{target_date}: {saved} daily rows", provider.name)
         else:
             if include_today and target_date == today:
                 # 16:00 is a practical availability boundary, not a guarantee
@@ -330,25 +330,19 @@ def _is_tushare_daily_available() -> bool:
 
 
 def sync_daily_bars(connection: sqlite3.Connection, job_id: str, max_workers: int = 4) -> dict[str, int | str]:
+    provider = AkshareProvider(max_workers=max_workers)
+    _refresh_universe(connection, job_id, provider)
+    _write_provider_summary(connection, job_id, provider)
+    codes = _local_active_codes(connection, include_st=True)
     tushare_ready = _is_tushare_daily_available()
-    # Manual sync is local-first. Do not call AKShare just to decide whether
-    # Tushare history is complete; that was the source of the long "preparing"
-    # state after clicking an already-complete sync.
-    codes = _local_active_codes(connection)
-    provider: AkshareProvider | None = None
-    if not codes:
-        provider = AkshareProvider(max_workers=max_workers)
-        codes = _refresh_universe(connection, job_id, provider)
     known, missing = _history_candidates(connection, include_today=tushare_ready)
     if missing:
         history = sync_history_if_needed(connection, job_id, codes, include_today=tushare_ready)
         current = "已按缺失交易日从 Tushare 补齐并重建前复权与指标"
     else:
         history = {"known_dates": len(known), "downloaded_dates": 0, "raw_rows": 0, "rebuilt": 0}
-        _write_audit(connection, job_id, "history_complete", "Local history is complete; no external request was made", TushareDailyProvider.name)
-        current = "本地最近 90 个交易日数据完整，无需请求外部接口"
-    if provider is not None:
-        _write_provider_summary(connection, job_id, provider)
+        _write_audit(connection, job_id, "history_complete", "Local history is complete; no Tushare request was made", TushareDailyProvider.name)
+        current = "股票名单已刷新，无待同步的日线日期"
     return {"universe": len(codes), **history, "current": current}
 
 
