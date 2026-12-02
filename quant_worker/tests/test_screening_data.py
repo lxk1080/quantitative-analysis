@@ -70,6 +70,21 @@ class UnifiedScreeningTests(unittest.TestCase):
         bars[-4].update(raw_close=11., pre_close=10.)
         self.assertEqual(evaluate_condition(dict(type="preset", preset_id="n_pattern"), context).status, "not_matched")
 
+    def test_interval_return_uses_first_open_and_latest_close(self):
+        bars = build_screening_bars("600830", self.history, self.quote)
+        bars[-4]["open_qfq"] = 12.
+        bars[-4]["close_qfq"] = 10.
+        bars[-1]["close_qfq"] = 11.
+        bars[-5].update(raw_close=11., pre_close=10.)
+        context = self.context(bars)
+        condition = dict(type="interval_return_below", days=4, maximum=0)
+        result = evaluate_condition(condition, context)
+        self.assertEqual(result.status, "matched")
+        self.assertAlmostEqual(result.values["interval_return"], (11 / 12 - 1) * 100)
+        preset = evaluate_condition(dict(type="preset", preset_id="n_low_absorption"), context)
+        self.assertEqual(preset.status, "matched")
+        self.assertAlmostEqual(preset.values["interval_return"], 11 / 12 - 1)
+
     def test_offset_zero_to_three_select_exact_bar(self):
         bars = build_screening_bars("600830", self.history, self.quote)
         for offset in range(4):

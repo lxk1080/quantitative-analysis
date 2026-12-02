@@ -96,7 +96,7 @@ class RuleTests(unittest.TestCase):
             "security": {"code": "000001", "exchange": "SZ", "is_st": False},
             "bars": [
                 {"trade_date": "2026-08-26", "raw_close": 11.0, "pre_close": 10.0, "close_qfq": 11.0},
-                {"trade_date": "2026-08-27", "close_qfq": 10.8},
+                {"trade_date": "2026-08-27", "open_qfq": 10.8, "close_qfq": 10.8},
                 {"trade_date": "2026-08-28", "close_qfq": 10.6},
                 {"trade_date": "2026-08-31", "close_qfq": 10.5},
                 {"trade_date": "2026-09-01", "close_qfq": 10.4},

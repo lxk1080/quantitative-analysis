@@ -80,8 +80,8 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
 
     if kind == "interval_return_below":
         days, maximum = int(condition.get("days", 4)), float(condition.get("maximum", 0)); bars = context.get("bars", [])[-days:]
-        if days <= 0 or len(bars) < days or float(bars[0]["close_qfq"]) <= 0: return _unavailable(condition, "日线不足，无法计算区间涨幅")
-        change = (float(bars[-1]["close_qfq"]) / float(bars[0]["close_qfq"]) - 1) * 100
+        if days <= 0 or len(bars) < days or bars[0].get("open_qfq") is None or float(bars[0]["open_qfq"]) <= 0: return _unavailable(condition, "日线不足，无法计算区间涨幅")
+        change = (float(bars[-1]["close_qfq"]) / float(bars[0]["open_qfq"]) - 1) * 100
         return _result(condition, "matched" if change < maximum else "not_matched", {"interval_return": change}, f"最近 {days} 个交易日区间涨幅 {change:.2f}%")
 
     if kind == "volume_ratio_days_ago":

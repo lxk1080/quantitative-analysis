@@ -45,9 +45,9 @@ def evaluate_n_low_absorption(condition: dict[str, Any], context: dict[str, Any]
 
     limit_price = _limit_price(float(pre_close), _limit_ratio(code))
     is_limit_up = Decimal(str(raw_close)) + Decimal("0.005") >= limit_price
-    first_close = float(interval_bars[0]["close_qfq"])
+    first_open = interval_bars[0].get("open_qfq")
     last_close = float(interval_bars[-1]["close_qfq"])
-    interval_return = (last_close - first_close) / first_close if first_close > 0 else None
+    interval_return = (last_close - float(first_open)) / float(first_open) if first_open is not None and float(first_open) > 0 else None
     values = {
         "limit_up_date": limit_up_bar.get("trade_date"),
         "limit_price": float(limit_price),
@@ -57,7 +57,7 @@ def evaluate_n_low_absorption(condition: dict[str, Any], context: dict[str, Any]
         "interval_return": interval_return,
     }
     if interval_return is None:
-        return _result(condition, "unavailable", values, "最近 4 个交易日首日收盘价无效")
+        return _result(condition, "unavailable", values, "最近 4 个交易日首日开盘价无效")
     if not is_limit_up:
         return _result(condition, "not_matched", values, "4 个交易日前未涨停")
     if interval_return >= 0:
