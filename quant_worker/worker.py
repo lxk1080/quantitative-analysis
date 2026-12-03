@@ -12,6 +12,8 @@ from quant_worker.database import transaction, utc_now
 from quant_worker.rules import evaluate_rule
 from quant_worker.screening_data import build_screening_bars
 from quant_worker.services import ensure_screening_data, sync_daily_bars, sync_realtime_quotes
+from quant_worker.strategy_rules.registry import PRESET_EVALUATORS
+from quant_worker.strategy_rules.universe import UNIVERSE_EXCLUSIONS, excluded_security_reason
 
 
 def _claim_next_job(connection: sqlite3.Connection) -> sqlite3.Row | None:
@@ -61,7 +63,19 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
     if not isinstance(definition, dict):
         definition = json.loads(rule["definition_json"])
     conditions = definition.get("conditions", [])
-    include_st = rule_id == "custom-rule" and not any(item.get("type") == "exclude_st" for item in conditions if isinstance(item, dict))
+    condition_types = {str(item.get("type", "")) for item in conditions if isinstance(item, dict)}
+    exclusions = UNIVERSE_EXCLUSIONS.intersection(condition_types)
+    if definition.get("operator", "all") == "all":
+        if any(
+            item.get("type") == "preset" and str(item.get("preset_id", "")) in PRESET_EVALUATORS
+            for item in conditions
+            if isinstance(item, dict)
+        ):
+            exclusions = UNIVERSE_EXCLUSIONS
+    else:
+        # For stored OR rules, individual conditions are not mandatory.
+        exclusions = frozenset()
+    include_st = rule_id == "custom-rule" and "exclude_st" not in condition_types
     # A screening task is self-sufficient: backfill history first, then use a
     # configured intraday cache or the authoritative daily data when available.
     mode, intraday_prices = ensure_screening_data(connection, job_id, int(payload.get("max_workers", 4)), include_st=include_st, use_existing_realtime=payload.get("use_existing_realtime") is True)
@@ -70,11 +84,15 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
         raise ValueError("no daily bars available")
     run_id = str(uuid.uuid4())
     now = utc_now()
-    securities = connection.execute(
+    active_securities = connection.execute(
         "SELECT code, exchange, is_st FROM securities WHERE security_type='A_SHARE' AND is_active=1" + ("" if include_st else " AND is_st=0") + " ORDER BY code"
     ).fetchall()
+    securities = [
+        security for security in active_securities
+        if excluded_security_reason(dict(security), exclusions) is None
+    ]
     contexts = {security["code"]: _latest_context(connection, security, mode, intraday_prices) for security in securities}
-    if any(item.get("type") == "two_month_return_rank" for item in conditions if isinstance(item, dict)):
+    if "two_month_return_rank" in condition_types:
         returns: list[tuple[str, float]] = []
         for code, context in contexts.items():
             if context is None or len(context["bars"]) < 41:

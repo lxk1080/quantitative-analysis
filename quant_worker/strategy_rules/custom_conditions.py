@@ -3,6 +3,8 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
+from quant_worker.strategy_rules.universe import UNIVERSE_EXCLUSIONS, excluded_security_reason
+
 
 def _result(condition: dict[str, Any], status: str, values: dict[str, Any], message: str) -> Any:
     from quant_worker.rules import ConditionResult
@@ -27,15 +29,12 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
     kind = str(condition.get("type", ""))
     security = context.get("security", {})
     code = str(security.get("code", ""))
-    exchange = str(security.get("exchange", ""))
-    if kind == "exclude_st":
-        return _result(condition, "not_matched" if bool(security.get("is_st")) else "matched", {}, "已排除 ST 股票" if bool(security.get("is_st")) else "非 ST 股票")
-    if kind == "exclude_star":
-        excluded = code.startswith(("688", "689"))
-        return _result(condition, "not_matched" if excluded else "matched", {}, "已排除科创板股票" if excluded else "非科创板股票")
-    if kind == "exclude_bj":
-        excluded = exchange == "BJ" or code.startswith(("4", "8", "920"))
-        return _result(condition, "not_matched" if excluded else "matched", {}, "已排除北交所股票" if excluded else "非北交所股票")
+    if kind in UNIVERSE_EXCLUSIONS:
+        reason = excluded_security_reason(security, {kind})
+        if reason:
+            return _result(condition, "not_matched", {}, reason)
+        message = {"exclude_st": "非 ST 股票", "exclude_star": "非科创板股票", "exclude_bj": "非北交所股票"}[kind]
+        return _result(condition, "matched", {}, message)
 
     if kind == "limit_up_days_ago":
         offset = int(condition.get("days_ago", 3))
