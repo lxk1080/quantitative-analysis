@@ -18,12 +18,19 @@ export type Job = {
 
 export type Preset = { id: string; title: string; description: string };
 
+export type CandleDirection = "阴" | "阳" | "平";
+
 export type CustomConfig = {
   excludeSt: boolean;
   excludeStar: boolean;
   excludeBj: boolean;
   limitUp: boolean;
   limitDays: number;
+  limitStreak: boolean;
+  limitStreakDaysAgo: number;
+  limitStreakMinimum: number;
+  todayCandle: boolean;
+  todayCandleDirection: CandleDirection;
   klineMa: boolean;
   klineDays: number;
   maDays: number;

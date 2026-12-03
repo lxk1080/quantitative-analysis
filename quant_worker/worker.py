@@ -7,7 +7,9 @@ import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from quant_worker.config import SHANGHAI_TIMEZONE
 from quant_worker.database import transaction, utc_now
 from quant_worker.rules import evaluate_rule
 from quant_worker.screening_data import build_screening_bars
@@ -89,6 +91,7 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
         raise ValueError("no daily bars available")
     run_id = str(uuid.uuid4())
     now = utc_now()
+    today = datetime.fromisoformat(now).astimezone(ZoneInfo(SHANGHAI_TIMEZONE)).date().isoformat()
     active_securities = connection.execute(
         "SELECT code, exchange, is_st FROM securities WHERE security_type='A_SHARE' AND is_active=1" + ("" if include_st else " AND is_st=0") + " ORDER BY code"
     ).fetchall()
@@ -124,6 +127,7 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
                 status, detail, price = "unavailable", {"reason": reason}, None
                 unavailable += 1
             else:
+                context["today"] = today
                 evaluated = evaluate_rule(definition, context)
                 status = evaluated.status
                 detail = {"conditions": [asdict(item) for item in evaluated.conditions]}

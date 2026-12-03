@@ -25,6 +25,14 @@ def _limit_price(pre_close: float, code: str) -> Decimal:
     return (Decimal(str(pre_close)) * (Decimal("1") + ratio)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _limit_up_status(bar: dict[str, Any], code: str) -> tuple[bool, Decimal] | None:
+    raw_close, pre_close = bar.get("raw_close"), bar.get("pre_close")
+    if raw_close is None or pre_close is None or float(pre_close) <= 0:
+        return None
+    target = _limit_price(float(pre_close), code)
+    return Decimal(str(raw_close)) + Decimal("0.005") >= target, target
+
+
 def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]) -> Any | None:
     kind = str(condition.get("type", ""))
     security = context.get("security", {})
@@ -41,11 +49,44 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
         bar = _offset_bar(context, offset)
         if bar is None:
             return _unavailable(condition, "日线不足，无法判断涨停")
-        raw_close, pre_close = bar.get("raw_close"), bar.get("pre_close")
-        if raw_close is None or pre_close is None or float(pre_close) <= 0: return _unavailable(condition, "缺少涨停日原始价格")
-        target = _limit_price(float(pre_close), code)
-        matched = Decimal(str(raw_close)) + Decimal("0.005") >= target
-        return _result(condition, "matched" if matched else "not_matched", {"date": bar.get("trade_date"), "close": raw_close, "limit_price": float(target)}, f"{offset} 个交易日前{'涨停' if matched else '未涨停'}")
+        limit_up = _limit_up_status(bar, code)
+        if limit_up is None:
+            return _unavailable(condition, "缺少涨停日原始价格")
+        matched, target = limit_up
+        return _result(condition, "matched" if matched else "not_matched", {"date": bar.get("trade_date"), "close": bar["raw_close"], "limit_price": float(target)}, f"{offset} 个交易日前{'涨停' if matched else '未涨停'}")
+
+    if kind == "consecutive_limit_up":
+        offset = condition.get("days_ago", 1)
+        minimum = condition.get("minimum", 2)
+        if type(offset) is not int or type(minimum) is not int or offset < 0 or minimum < 1:
+            return _unavailable(condition, "交易日偏移须为非负整数，连板数须为正整数")
+        bars = context.get("bars", [])
+        required = offset + minimum
+        if len(bars) < required:
+            return _unavailable(condition, f"连续涨停条件需要 {required} 根日线（现有 {len(bars)} 根）")
+        for days_ago in range(required):
+            limit_up = _limit_up_status(bars[-1 - days_ago], code)
+            if limit_up is None:
+                return _unavailable(condition, f"偏移 {days_ago} 的 K 线缺少涨停判断所需的原始价格")
+            is_limit_up, _ = limit_up
+            if is_limit_up != (days_ago >= offset):
+                actual = "涨停" if is_limit_up else "未涨停"
+                return _result(condition, "not_matched", {}, f"偏移 {days_ago} 的 K 线{actual}，不符合连板条件")
+        return _result(condition, "matched", {}, f"{offset} 个交易日前至少 {minimum} 个连续涨停")
+
+    if kind == "today_candle":
+        direction = condition.get("direction", "阴")
+        if direction not in ("阴", "阳", "平"):
+            return _unavailable(condition, "今日 K 线方向须为阴、阳或平")
+        bar = _offset_bar(context, 0)
+        if bar is None or not context.get("today") or bar.get("trade_date") != context["today"]:
+            return _unavailable(condition, "缺少今日 K 线")
+        open_price, close_price = bar.get("open_qfq"), bar.get("close_qfq")
+        if open_price is None or close_price is None:
+            return _unavailable(condition, "缺少今日开盘价或收盘价")
+        opening, closing = float(open_price), float(close_price)
+        actual = "阴" if closing < opening else "阳" if closing > opening else "平"
+        return _result(condition, "matched" if actual == direction else "not_matched", {"direction": actual}, f"今日收{actual}")
 
     if kind == "kline_above_ma":
         days, ma_days = int(condition.get("days", 3)), int(condition.get("ma_days", 5))

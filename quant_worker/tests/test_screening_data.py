@@ -3,7 +3,7 @@ import unittest
 from datetime import date, datetime, timedelta
 
 from quant_worker.screening_data import build_screening_bars
-from quant_worker.rules import evaluate_condition
+from quant_worker.rules import evaluate_condition, evaluate_rule
 
 
 class UnifiedScreeningTests(unittest.TestCase):
@@ -101,3 +101,33 @@ class UnifiedScreeningTests(unittest.TestCase):
         self.assertEqual(result.values["volume_ratio"], 2.)
         result = evaluate_condition(dict(type="volume_ratio_days_ago", days_ago=1), self.context(bars))
         self.assertEqual(result.values["volume_ratio"], 1.)
+
+    def test_first_bearish_candle_accepts_longer_streak_and_close_above_yesterday(self):
+        bars = [
+            dict(pre_close=10., raw_close=11.),
+            dict(pre_close=11., raw_close=12.1),
+            dict(pre_close=12.1, raw_close=13.31),
+            dict(trade_date="2026-09-07", pre_close=13.31, raw_close=14., open_qfq=15., close_qfq=14.),
+        ]
+        context = dict(self.context(bars), today="2026-09-07")
+        streak = dict(type="consecutive_limit_up")
+        candle = dict(type="today_candle")
+        self.assertEqual(evaluate_rule(dict(operator="all", conditions=[streak, candle]), context).status, "matched")
+        self.assertEqual(evaluate_condition(dict(streak, days_ago=1, minimum=3), context).status, "matched")
+        self.assertEqual(evaluate_condition(dict(streak, days_ago=0), context).status, "not_matched")
+        self.assertEqual(evaluate_condition(dict(streak, days_ago=0), self.context([
+            dict(bar, close_qfq=bar["raw_close"]) for bar in bars[:3]
+        ])).status, "matched")
+        bars.append(dict(pre_close=14., raw_close=14.1, close_qfq=14.1))
+        self.assertEqual(evaluate_condition(dict(streak, days_ago=2, minimum=3), context).status, "matched")
+        self.assertEqual(evaluate_condition(dict(streak, days_ago=2, minimum=4), context).status, "unavailable")
+        self.assertEqual(evaluate_condition(candle, context).status, "unavailable")
+
+    def test_today_candle_uses_intraday_price_when_present(self):
+        for price, direction in ((9., "阴"), (11., "阳"), (10., "平")):
+            with self.subTest(direction=direction):
+                quote = dict(self.quote, qfq_price=price, qfq_high=max(10., price))
+                bars = build_screening_bars("600830", self.history, quote)
+                context = dict(self.context(bars), today="2026-09-07")
+                self.assertEqual(evaluate_condition(dict(type="today_candle", direction=direction), context).status, "matched")
+                self.assertEqual(evaluate_condition(dict(type="today_candle"), dict(context, today="2026-09-08")).status, "unavailable")

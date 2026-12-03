@@ -16,6 +16,11 @@ export const initialCustom: CustomConfig = {
   excludeBj: true,
   limitUp: false,
   limitDays: 3,
+  limitStreak: false,
+  limitStreakDaysAgo: 1,
+  limitStreakMinimum: 2,
+  todayCandle: false,
+  todayCandleDirection: "阴",
   klineMa: false,
   klineDays: 3,
   maDays: 5,
@@ -54,6 +59,10 @@ export function buildCustomDefinition(c: CustomConfig) {
   if (c.excludeBj) conditions.push({ type: "exclude_bj" });
   if (c.limitUp)
     conditions.push({ type: "limit_up_days_ago", days_ago: c.limitDays });
+  if (c.limitStreak)
+    conditions.push({ type: "consecutive_limit_up", days_ago: c.limitStreakDaysAgo, minimum: c.limitStreakMinimum });
+  if (c.todayCandle)
+    conditions.push({ type: "today_candle", direction: c.todayCandleDirection });
   if (c.klineMa)
     conditions.push({
       type: "kline_above_ma",
@@ -99,6 +108,8 @@ export function customSummary(c: CustomConfig) {
   if (c.excludeStar) parts.push("去除科创板");
   if (c.excludeBj) parts.push("去除北交所");
   if (c.limitUp) parts.push(`${c.limitDays} 个交易日前涨停`);
+  if (c.limitStreak) parts.push(`${c.limitStreakDaysAgo} 个交易日前，最少 ${c.limitStreakMinimum} 个连续涨停`);
+  if (c.todayCandle) parts.push(`今日收${c.todayCandleDirection}`);
   if (c.klineMa)
     parts.push(`最近 ${c.klineDays} 个交易日的 K 线未破 ${c.maDays} 日线`);
   if (c.closeDkx)

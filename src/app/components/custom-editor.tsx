@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from "react";
 
 import { NameDialog, Toast } from "./dialogs";
-import type { CustomConfig } from "../lib/types";
+import type { CandleDirection, CustomConfig } from "../lib/types";
 
 export function CustomEditor({
   value,
@@ -23,6 +23,10 @@ export function CustomEditor({
   const [favoriteOpen, setFavoriteOpen] = useState(false);
   const [favoriteName, setFavoriteName] = useState("自定义条件");
   const [toast, setToast] = useState<string | null>(null);
+  const invalidStreak = value.limitStreak && (
+    !Number.isInteger(value.limitStreakDaysAgo) || value.limitStreakDaysAgo < 0 ||
+    !Number.isInteger(value.limitStreakMinimum) || value.limitStreakMinimum < 1
+  );
 
   async function favorite() {
     if (!(await onFavorite(favoriteName))) return;
@@ -56,10 +60,12 @@ export function CustomEditor({
         </div>
         <div className="custom-modal-body">
           <CustomBuilder value={value} onChange={onChange} />
+          {invalidStreak && <p className="form-error">交易日偏移须为非负整数，连板数须为正整数。</p>}
         </div>
         <footer className="custom-modal-footer">
           {!isEditing && (
             <button
+              disabled={invalidStreak}
               onClick={() => {
                 setFavoriteName("自定义条件");
                 setFavoriteOpen(true);
@@ -68,7 +74,7 @@ export function CustomEditor({
               收藏
             </button>
           )}
-          <button className="primary" onClick={confirm}>
+          <button className="primary" onClick={confirm} disabled={invalidStreak}>
             确定
           </button>
         </footer>
@@ -120,6 +126,25 @@ function CustomBuilder({
       <Row enabled={value.limitUp} toggle={() => toggle("limitUp")}>
         <Num value={value.limitDays} change={(v) => number("limitDays", v)} />{" "}
         个交易日前涨停
+      </Row>
+      <Row enabled={value.limitStreak} toggle={() => toggle("limitStreak")}>
+        <Num label="距断板的交易日数" min={0} value={value.limitStreakDaysAgo} change={(v) => number("limitStreakDaysAgo", v)} />
+        <span>个交易日前，最少</span>
+        <Num label="最少连续涨停数" min={1} value={value.limitStreakMinimum} change={(v) => number("limitStreakMinimum", v)} />
+        <span>个连续涨停</span>
+      </Row>
+      <Row enabled={value.todayCandle} toggle={() => toggle("todayCandle")}>
+        <span>今日收</span>
+        <select
+          className="condition-select"
+          aria-label="今日 K 线方向"
+          value={value.todayCandleDirection}
+          onChange={(event) => onChange({ ...value, todayCandleDirection: event.target.value as CandleDirection })}
+        >
+          <option value="阴">阴</option>
+          <option value="阳">阳</option>
+          <option value="平">平</option>
+        </select>
       </Row>
       <Row enabled={value.klineMa} toggle={() => toggle("klineMa")}>
         <span>最近</span>
@@ -250,14 +275,20 @@ function Row({
 function Num({
   value,
   change,
+  label,
+  min,
 }: {
   value: number;
   change: (value: string) => void;
+  label?: string;
+  min?: number;
 }) {
   return (
     <input
       className="condition-number"
       type="number"
+      aria-label={label}
+      min={min}
       value={value}
       onChange={(event) => change(event.target.value)}
     />

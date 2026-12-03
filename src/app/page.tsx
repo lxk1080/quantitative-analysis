@@ -263,7 +263,7 @@ export default function HomePage() {
 
   function openEditCustom(choice: RuleChoice) {
     if (!choice.config) return;
-    setCustomDraft({ ...choice.config });
+    setCustomDraft({ ...initialCustom, ...choice.config });
     setEditingCollectionId(choice.id);
     setCustomEditorOpen(true);
   }
