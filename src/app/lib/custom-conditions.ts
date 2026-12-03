@@ -2,6 +2,7 @@ import type { CustomConfig, RuleChoice, Status } from "./types";
 
 export const emptyStatus: Status = {
   ready: false,
+  totalSecurities: 0,
   securities: 0,
   dailyBars: 0,
   latestTradeDate: null,

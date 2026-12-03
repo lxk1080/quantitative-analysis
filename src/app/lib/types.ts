@@ -1,5 +1,6 @@
 export type Status = {
   ready: boolean;
+  totalSecurities: number;
   securities: number;
   dailyBars: number;
   latestTradeDate: string | null;

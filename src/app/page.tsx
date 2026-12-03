@@ -353,6 +353,10 @@ export default function HomePage() {
       </section>
       <section className="grid metrics">
         <Metric
+          label="总股票池"
+          value={status.ready ? String(status.totalSecurities) : "未就绪"}
+        />
+        <Metric
           label="非 ST 股票池"
           value={status.ready ? String(status.securities) : "未就绪"}
         />

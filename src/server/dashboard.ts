@@ -15,6 +15,7 @@ function databaseReady(): boolean {
 
 export type DashboardStatus = {
   ready: boolean;
+  totalSecurities: number;
   securities: number;
   dailyBars: number;
   latestTradeDate: string | null;
@@ -26,7 +27,7 @@ export type DashboardStatus = {
 
 export function getDashboardStatus(): DashboardStatus {
   if (!databaseReady()) {
-    return { ready: false, securities: 0, dailyBars: 0, latestTradeDate: null, latestQuoteAt: null, pendingJobs: 0, latestJob: null, defaultRuleId: null };
+    return { ready: false, totalSecurities: 0, securities: 0, dailyBars: 0, latestTradeDate: null, latestQuoteAt: null, pendingJobs: 0, latestJob: null, defaultRuleId: null };
   }
   const latestJob = rawDb.prepare(
     "SELECT id, kind, status, created_at AS createdAt, summary_json AS summary FROM sync_jobs ORDER BY created_at DESC LIMIT 1",
@@ -34,6 +35,7 @@ export function getDashboardStatus(): DashboardStatus {
   const defaultRule = rawDb.prepare("SELECT id FROM screening_rules WHERE id=?").get(DEFAULT_PRESET_ID) as { id: string } | undefined;
   return {
     ready: true,
+    totalSecurities: Number(scalar("SELECT COUNT(*) AS value FROM securities WHERE security_type='A_SHARE' AND is_active=1")),
     securities: Number(scalar("SELECT COUNT(*) AS value FROM securities WHERE security_type='A_SHARE' AND is_st=0 AND is_active=1")),
     dailyBars: Number(scalar("SELECT COUNT(*) AS value FROM daily_bars WHERE quality_status='valid'")),
     latestTradeDate: scalar("SELECT MAX(trade_date) AS value FROM daily_bars") as string | null,
