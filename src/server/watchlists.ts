@@ -22,12 +22,20 @@ export function todayShanghai(): string {
 export function listWatchlistDays(username: string) {
   return rawDb
     .prepare(
-      `SELECT d.selected_date AS selectedDate, COUNT(s.stock_code) AS stockCount
+      `SELECT d.selected_date AS selectedDate, COUNT(s.stock_code) AS stockCount,
+      (
+        SELECT GROUP_CONCAT(stock_name, '、')
+        FROM (
+          SELECT stock_name FROM daily_watchlist_stocks
+          WHERE username=d.username AND selected_date=d.selected_date
+          ORDER BY added_at, stock_code LIMIT 3
+        )
+      ) AS stockPreview
     FROM daily_watchlists d LEFT JOIN daily_watchlist_stocks s
       ON s.username=d.username AND s.selected_date=d.selected_date
     WHERE d.username=? GROUP BY d.selected_date ORDER BY d.selected_date DESC`,
     )
-    .all(username) as Array<{ selectedDate: string; stockCount: number }>;
+    .all(username) as Array<{ selectedDate: string; stockCount: number; stockPreview: string | null }>;
 }
 
 export function getWatchlistDay(

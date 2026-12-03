@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ScreeningResults } from "../components/screening-results";
+import { StockChartWindow } from "../components/stock-chart-window";
 import { UsernameGate, useUsername } from "../components/username-gate";
-import type { ScreeningResult } from "../lib/types";
 
-type Day = { selectedDate: string; stockCount: number };
+type Day = { selectedDate: string; stockCount: number; stockPreview: string | null };
 type Stock = {
   stockCode: string;
   stockName: string;
@@ -26,6 +25,9 @@ export default function WatchlistsPage() {
     code?: string;
   } | null>(null);
   const [error, setError] = useState("");
+  const dateIndex = days.findIndex((day) => day.selectedDate === date);
+  const previousDate = dateIndex > 0 ? days[dateIndex - 1].selectedDate : null;
+  const nextDate = dateIndex >= 0 ? days[dateIndex + 1]?.selectedDate : null;
 
   const loadDays = useCallback(async () => {
     if (!username) return;
@@ -37,15 +39,16 @@ export default function WatchlistsPage() {
     else setError("历史记录加载失败");
   }, [username]);
   const loadStocks = useCallback(
-    async (selectedDate: string) => {
+    async (selectedDate: string, signal: AbortSignal) => {
       if (!username) return;
       const response = await fetch(`/api/watchlists/${selectedDate}`, {
         headers: { "x-quant-username": username },
         cache: "no-store",
+        signal,
       });
-      if (response.ok)
-        setStocks(((await response.json()) as { stocks: Stock[] }).stocks);
-      else setError("自选股票加载失败");
+      if (!response.ok) throw new Error("自选股票加载失败");
+      const data = (await response.json()) as { stocks: Stock[] };
+      if (!signal.aborted) setStocks(data.stocks);
     },
     [username],
   );
@@ -54,8 +57,20 @@ export default function WatchlistsPage() {
     void loadDays();
   }, [loadDays]);
   useEffect(() => {
-    if (date) void loadStocks(date);
+    if (!date) return;
+    const controller = new AbortController();
+    void loadStocks(date, controller.signal).catch(() => {
+      if (!controller.signal.aborted) setError("自选股票加载失败");
+    });
+    return () => controller.abort();
   }, [date, loadStocks]);
+
+  function selectDate(selectedDate: string | null) {
+    setStocks([]);
+    setOpened(null);
+    setError("");
+    setDate(selectedDate);
+  }
 
   async function confirmDelete() {
     if (!deleting || !username) return;
@@ -87,30 +102,32 @@ export default function WatchlistsPage() {
     await loadDays();
   }
 
-  const chartResult: ScreeningResult = {
-    run: {
-      id: "watchlist",
-      matchedCount: stocks.length,
-      unavailableCount: 0,
-      dataAsOf: date ?? "",
-      mode: "post_close",
-    },
-    results: stocks.map((item) => ({
-      stockCode: item.stockCode,
-      name: item.stockName,
-      status: "matched",
-      currentPrice: null,
-      detail: "",
-    })),
-  };
-
   return (
     <main className="shell">
       <div className="data-header">
-        <h1 className="home-title">历史自选记录</h1>
-        <Link className="button-link" href="/">
-          返回首页
-        </Link>
+        <div className="watchlist-heading">
+          {date ? (
+            <button
+              type="button"
+              className="watchlist-back-button"
+              aria-label="返回日期列表"
+              title="返回日期列表"
+              onClick={() => selectDate(null)}
+            >
+              <span className="watchlist-back-icon" aria-hidden="true" />
+            </button>
+          ) : (
+            <Link href="/" className="watchlist-back-button" aria-label="返回首页" title="返回首页">
+              <span className="watchlist-back-icon" aria-hidden="true" />
+            </Link>
+          )}
+          <h1 className="home-title">历史自选记录</h1>
+        </div>
+        {date && (
+          <Link className="button-link" href="/">
+            返回首页
+          </Link>
+        )}
       </div>
       {error && (
         <p role="alert" className="form-error">
@@ -135,12 +152,17 @@ export default function WatchlistsPage() {
                     <td>
                       <button
                         className="stock-link"
-                        onClick={() => setDate(day.selectedDate)}
+                        onClick={() => selectDate(day.selectedDate)}
                       >
                         {day.selectedDate}
                       </button>
                     </td>
-                    <td>{day.stockCount}</td>
+                    <td>
+                      {day.stockCount}
+                      {day.stockPreview && (
+                        <span className="watchlist-stock-preview">{day.stockPreview}</span>
+                      )}
+                    </td>
                     <td>
                       <button
                         className="danger-button"
@@ -159,16 +181,16 @@ export default function WatchlistsPage() {
         </section>
       ) : (
         <section className="panel">
-          <div className="data-header">
+          <div className="watchlist-detail-header">
             <h2>{date} 的自选股</h2>
-            <button
-              onClick={() => {
-                setDate(null);
-                setOpened(null);
-              }}
-            >
-              返回日期列表
-            </button>
+            <div className="watchlist-date-actions">
+              <button type="button" disabled={!previousDate} onClick={() => previousDate && selectDate(previousDate)}>
+                上一个
+              </button>
+              <button type="button" disabled={!nextDate} onClick={() => nextDate && selectDate(nextDate)}>
+                下一个
+              </button>
+            </div>
           </div>
           <table className="watchlist-table">
             <thead>
@@ -211,13 +233,10 @@ export default function WatchlistsPage() {
         </section>
       )}
       {opened && username && (
-        <ScreeningResults
-          key={`${date}-${opened.stockCode}`}
-          result={chartResult}
-          username={username}
-          ruleTitle={opened.ruleTitle}
-          chartOnly
-          initialStock={{ code: opened.stockCode, name: opened.stockName }}
+        <StockChartWindow
+          stock={{ code: opened.stockCode, name: opened.stockName }}
+          stocks={stocks.map(({ stockCode, stockName }) => ({ code: stockCode, name: stockName }))}
+          onSelect={({ code }) => setOpened(stocks.find((item) => item.stockCode === code) ?? null)}
           onClose={() => setOpened(null)}
         />
       )}
