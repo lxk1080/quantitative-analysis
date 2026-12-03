@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Toast } from "./dialogs";
 import type { ScreeningResult, StockBar } from "../lib/types";
@@ -27,6 +27,7 @@ export function ScreeningResults({ result, username, ruleTitle, chartOnly = fals
   const [addError, setAddError] = useState(false);
   const [adding, setAdding] = useState(false);
   const [position, setPosition] = useState({ x: 80, y: 80 });
+  const modeHelpId = useId();
   const drag = useRef<{
     x: number;
     y: number;
@@ -115,19 +116,33 @@ export function ScreeningResults({ result, username, ruleTitle, chartOnly = fals
             </button>
           </div>
         </div>
-        <p>
-          模式：{result.run.mode === "post_close" ? "盘后" : "盘中"}；数据截至：
-          {result.run.dataAsOf}；
+        <div className="screening-summary">
+          <span className="screening-summary-tag screening-mode">
+            模式：{result.run.mode === "post_close" ? "盘后" : "盘中"}
+            <span className="screening-mode-help">
+              <button type="button" aria-label="筛选模式说明" aria-describedby={modeHelpId}>
+                <span aria-hidden="true" />
+              </button>
+              <span id={modeHelpId} className="screening-mode-tooltip" role="tooltip">
+                <span><strong>盘中</strong>　16:00 前，或 16:00 后当天的正式日线尚未同步时，使用历史日线和 AKShare 当天快照。快照最新价作为当天的临时收盘价。</span>
+                <span><strong>盘后</strong>　16:00 后且当天的 Tushare 正式日线已同步时，使用数据库里的正式日线。</span>
+                <span>15:00 收盘后仍可能显示「盘中」。「数据截至」是正式日线的最新日期，盘中快照的拉取时间会单独显示。</span>
+              </span>
+            </span>
+          </span>
+          <span className="screening-summary-tag">数据截至：{result.run.dataAsOf}</span>
           {result.run.mode !== "post_close" && (
-            <>盘中快照拉取时间：{result.snapshotCapturedAt
+            <span className="screening-summary-tag">盘中快照拉取时间：{result.snapshotCapturedAt
               ? new Intl.DateTimeFormat("zh-CN", {
                   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
                   hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
                 }).format(new Date(result.snapshotCapturedAt))
-              : "暂无当天快照"}；</>
+              : "暂无当天快照"}</span>
           )}
-          命中 {result.run.matchedCount} 只，不可用 {result.run.unavailableCount} 只
-        </p>
+          <span className="screening-summary-tag">
+            命中 {result.run.matchedCount} 只，不可用 {result.run.unavailableCount} 只
+          </span>
+        </div>
         <table>
           <thead>
             <tr>
@@ -173,6 +188,30 @@ export function ScreeningResults({ result, username, ruleTitle, chartOnly = fals
           </tbody>
         </table>
       </section>}
+      {!chartOnly && Boolean(result.unavailableStocks?.length) && (
+        <details className="unavailable-results" key={result.run.id}>
+          <summary>
+            <span className="unavailable-chevron" aria-hidden="true" />
+            不可用股票（{result.run.unavailableCount} 只）
+          </summary>
+          <section className="panel">
+            <table>
+              <thead>
+                <tr><th>代码</th><th>名称</th><th>不可用原因</th></tr>
+              </thead>
+              <tbody>
+                {result.unavailableStocks?.map((row) => (
+                  <tr key={row.stockCode}>
+                    <td>{row.stockCode}</td>
+                    <td>{row.name}</td>
+                    <td>{formatUnavailableReason(row.detail, result.run.mode)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </details>
+      )}
       {stock && (
         <section
           className="chart-window"
@@ -289,6 +328,24 @@ function formatDetail(detail: string): string {
 
 function shortDetail(detail: string) {
   return detail.length > 18 ? `${detail.slice(0, 18)}...` : detail;
+}
+
+function formatUnavailableReason(detail: string, mode: string): string {
+  try {
+    const data = JSON.parse(detail) as {
+      reason?: string;
+      conditions?: Array<{ status: string; message: string }>;
+    };
+    if (mode === "post_close" && data.reason === "指标或实时前复权价格不可用") {
+      return "有效历史日线不足（至少需要 2 根）";
+    }
+    const reasons = data.conditions
+      ?.filter((item) => item.status === "unavailable")
+      .map((item) => item.message);
+    return data.reason || reasons?.join("；") || "未记录具体原因";
+  } catch {
+    return "未记录具体原因";
+  }
 }
 
 function LocalKline({

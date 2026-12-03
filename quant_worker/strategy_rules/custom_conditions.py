@@ -66,7 +66,11 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
 
     if kind == "two_month_return_rank":
         top = int(condition.get("top", 30)); rank = context.get("two_month_rank")
-        if rank is None: return _unavailable(condition, "缺少近两个月涨幅排名")
+        if rank is None:
+            bar_count = len(context.get("bars", []))
+            if bar_count < 41:
+                return _unavailable(condition, f"近两个月涨幅排名至少需要 41 根有效日线（现有 {bar_count} 根）")
+            return _unavailable(condition, "缺少有效的近两个月涨幅排名")
         return _result(condition, "matched" if int(rank) <= top else "not_matched", {"rank": int(rank)}, f"近两个月涨幅排名第 {rank} 名")
 
     if kind == "daily_return_range":

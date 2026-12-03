@@ -31,12 +31,12 @@ class WorkerTests(unittest.TestCase):
             def make_context(_connection, security, _mode, _prices):
                 code = security["code"]
                 if code not in closes:
-                    return None
+                    return None, "缺少日线"
                 return {
                     "bars": [{"close_qfq": 10}] * 40 + [{"close_qfq": closes[code]}],
                     "current_price": closes[code],
                     "security": dict(security),
-                }
+                }, ""
 
             rank = {"type": "two_month_return_rank", "top": 2}
             for exclusions, expected, evaluated_codes in (

@@ -56,7 +56,12 @@ export function getRun(runId: string) {
        FROM screening_results r JOIN securities s ON s.code=r.stock_code
        WHERE r.run_id=? AND r.status='matched' ORDER BY r.stock_code`,
   ).all(runId);
-  return { run, results };
+  const unavailableStocks = rawDb.prepare(
+    `SELECT r.stock_code AS stockCode, COALESCE(s.name, r.stock_code) AS name, r.detail_json AS detail
+       FROM screening_results r LEFT JOIN securities s ON s.code=r.stock_code
+       WHERE r.run_id=? AND r.status='unavailable' ORDER BY r.stock_code`,
+  ).all(runId);
+  return { run, results, unavailableStocks };
 }
 
 export function getRunEbk(runId: string): { fileName: string; content: string } | null {

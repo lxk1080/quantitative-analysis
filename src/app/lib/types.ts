@@ -57,6 +57,7 @@ export type RuleChoice = {
 
 export type ScreeningResult = {
   snapshotCapturedAt?: string | null;
+  unavailableStocks?: Array<{ stockCode: string; name: string; detail: string }>;
   run: {
     id: string;
     matchedCount: number;

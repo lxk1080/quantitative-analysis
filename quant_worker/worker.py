@@ -30,7 +30,12 @@ def _claim_next_job(connection: sqlite3.Connection) -> sqlite3.Row | None:
         return job
 
 
-def _latest_context(connection: sqlite3.Connection, security: sqlite3.Row, mode: str, intraday_prices: dict[str, dict[str, float]] | None = None) -> dict[str, Any] | None:
+def _latest_context(
+    connection: sqlite3.Connection,
+    security: sqlite3.Row,
+    mode: str,
+    intraday_prices: dict[str, dict[str, float]] | None = None,
+) -> tuple[dict[str, Any] | None, str]:
     code = str(security["code"])
     rows = connection.execute(
         """SELECT b.trade_date, b.open_qfq, b.high_qfq, b.low_qfq, b.close_qfq, b.raw_close,
@@ -43,15 +48,15 @@ def _latest_context(connection: sqlite3.Connection, security: sqlite3.Row, mode:
         (code,),
     ).fetchall()
     if len(rows) < 2:
-        return None
+        return None, f"有效历史日线不足（现有 {len(rows)} 根，至少需要 2 根）"
     intraday_quote: dict[str, float] | None = None
     if mode == "intraday":
         intraday_quote = (intraday_prices or {}).get(code)
         if intraday_quote is None:
-            return None
+            return None, "缺少可用的盘中前复权报价"
     bars = build_screening_bars(code, [dict(row) for row in rows], intraday_quote)
     return {"bars": bars, "indicators": bars, "current_price": float(bars[-1]["close_qfq"]),
-            "security": {"code": code, "exchange": security["exchange"], "is_st": bool(security["is_st"])}}
+            "security": {"code": code, "exchange": security["exchange"], "is_st": bool(security["is_st"])}}, ""
 
 
 def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_id: str) -> dict[str, Any]:
@@ -94,7 +99,7 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
     contexts = {security["code"]: _latest_context(connection, security, mode, intraday_prices) for security in securities}
     if "two_month_return_rank" in condition_types:
         returns: list[tuple[str, float]] = []
-        for code, context in contexts.items():
+        for code, (context, _) in contexts.items():
             if context is None or len(context["bars"]) < 41:
                 continue
             start = float(context["bars"][-41]["close_qfq"])
@@ -102,8 +107,9 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
             if start > 0:
                 returns.append((code, (end / start - 1) * 100))
         for rank, (code, _) in enumerate(sorted(returns, key=lambda item: item[1], reverse=True), start=1):
-            if contexts[code] is not None:
-                contexts[code]["two_month_rank"] = rank
+            context, _ = contexts[code]
+            if context is not None:
+                context["two_month_rank"] = rank
     matched = unavailable = 0
     with transaction(connection):
         connection.execute(
@@ -113,9 +119,9 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
         )
         for security in securities:
             code = security["code"]
-            context = contexts[code]
+            context, reason = contexts[code]
             if context is None:
-                status, detail, price = "unavailable", {"reason": "指标或实时前复权价格不可用"}, None
+                status, detail, price = "unavailable", {"reason": reason}, None
                 unavailable += 1
             else:
                 evaluated = evaluate_rule(definition, context)
