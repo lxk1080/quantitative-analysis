@@ -13,6 +13,8 @@ export type ChartMarker = {
   textColor?: string;
 };
 
+type ChartQuote = { price: number; changePercent: number | null };
+
 type StockChartWindowProps = {
   stock: ChartStock | null;
   stocks: readonly ChartStock[];
@@ -30,10 +32,8 @@ export function StockChartWindow({
   watchlist,
   markers = [],
 }: StockChartWindowProps) {
-  const [quote, setQuote] = useState<{
-    price: number;
-    changePercent: number;
-  } | null>(null);
+  const [quote, setQuote] = useState<ChartQuote | null>(null);
+  const changePercent = quote?.changePercent ?? null;
   const [industry, setIndustry] = useState<string | null>(null);
   const [industryReady, setIndustryReady] = useState(false);
   const [addMessage, setAddMessage] = useState("");
@@ -124,17 +124,17 @@ export function StockChartWindow({
               {quote && (
                 <p
                   className={
-                    quote.changePercent > 0
+                    changePercent !== null && changePercent > 0
                       ? "positive"
-                      : quote.changePercent < 0
+                      : changePercent !== null && changePercent < 0
                         ? "negative"
                         : "flat"
                   }
                 >
                   {quote.price.toFixed(2)}{" "}
-                  {quote.changePercent < 0 ? "↓" : "↑"}{" "}
-                  {quote.changePercent > 0 ? "+" : ""}
-                  {quote.changePercent.toFixed(2)}%
+                  {changePercent === null
+                    ? "—"
+                    : `${changePercent < 0 ? "↓" : "↑"} ${changePercent > 0 ? "+" : ""}${changePercent.toFixed(2)}%`}
                 </p>
               )}
             </div>
@@ -218,7 +218,7 @@ function LocalKline({
 }: {
   code: string;
   markers: readonly ChartMarker[];
-  onQuote: (quote: { price: number; changePercent: number } | null) => void;
+  onQuote: (quote: ChartQuote | null) => void;
   onIndustry: (industry: string | null) => void;
 }) {
   const [bars, setBars] = useState<StockBar[] | null>(null);
@@ -246,27 +246,11 @@ function LocalKline({
         if (controller.signal.aborted) return;
         const nextBars: StockBar[] = data?.bars ? [...data.bars].reverse() : [];
         if (data?.intradayBar) nextBars.push(data.intradayBar as StockBar);
-        const latest = nextBars.at(-1);
-        if (
-          latest?.rawClose !== null &&
-          latest?.rawClose !== undefined &&
-          latest.preClose !== null &&
-          latest.preClose !== undefined &&
-          latest.preClose > 0
-        ) {
-          onQuote({
-            price: latest.rawClose,
-            changePercent: ((latest.rawClose / latest.preClose) - 1) * 100,
-          });
-        } else {
-          onQuote(null);
-        }
         setBars(nextBars);
         setViewport({ start: 0, count: nextBars.length || 90 });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        onQuote(null);
         setBars([]);
       });
     return () => controller.abort();
@@ -310,15 +294,33 @@ function LocalKline({
     return () => svg.removeEventListener("wheel", zoomByWheel);
   }, [bars]);
 
+  const totalBars = bars?.length ?? 0;
+  const visibleCount = Math.min(viewport.count, totalBars);
+  const visibleStart = Math.max(
+    0,
+    Math.min(viewport.start, totalBars - visibleCount),
+  );
+  const visibleBars = bars?.slice(visibleStart, visibleStart + visibleCount) ?? [];
+  const selectedIndex = visibleBars.findIndex((bar) => bar.tradeDate === selectedDate);
+  const quoteBar = visibleBars[selectedIndex] ?? bars?.at(-1);
+
+  useEffect(() => {
+    if (!quoteBar || quoteBar.rawClose === null) {
+      onQuote(null);
+      return;
+    }
+    const { rawClose, preClose } = quoteBar;
+    onQuote({
+      price: rawClose,
+      changePercent: preClose !== null && preClose > 0
+        ? (rawClose / preClose - 1) * 100
+        : null,
+    });
+  }, [quoteBar, onQuote]);
+
   if (bars === null) return <p className="muted">正在加载本地日线数据…</p>;
   if (!bars.length) return <p className="muted">没有可用日线数据。</p>;
 
-  const visibleCount = Math.min(viewport.count, bars.length);
-  const visibleStart = Math.max(
-    0,
-    Math.min(viewport.start, bars.length - visibleCount),
-  );
-  const visibleBars = bars.slice(visibleStart, visibleStart + visibleCount);
   const width = 740,
     height = 520,
     top = markers.length ? 74 : 48,
@@ -326,7 +328,6 @@ function LocalKline({
     volumeTop = 415,
     volumeBottom = 495,
     step = width / visibleBars.length;
-  const selectedIndex = visibleBars.findIndex((bar) => bar.tradeDate === selectedDate);
   const selectedX = (selectedIndex + 0.5) * step;
   const labelWidth = 190;
   const labelX = Math.max(2, Math.min(width - labelWidth - 2, selectedX - labelWidth / 2));
