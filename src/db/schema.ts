@@ -45,19 +45,6 @@ export const dailyIndicators = sqliteTable("daily_indicators", {
   calculatedAt: text("calculated_at").notNull(),
 }, (table) => [primaryKey({ columns: [table.stockCode, table.tradeDate] })]);
 
-export const realtimeQuotes = sqliteTable("realtime_quotes", {
-  stockCode: text("stock_code").primaryKey(),
-  quoteTime: text("quote_time").notNull(),
-  rawLastPrice: real("raw_last_price").notNull(),
-  qfqLastPrice: real("qfq_last_price"),
-  volume: integer("volume"),
-  amount: real("amount"),
-  qfqFactor: real("qfq_factor"),
-  qualityStatus: text("quality_status").notNull(),
-  providerName: text("provider_name").notNull(),
-  fetchedAt: text("fetched_at").notNull(),
-});
-
 export const syncJobs = sqliteTable("sync_jobs", {
   id: text("id").primaryKey(),
   kind: text("kind").notNull(),

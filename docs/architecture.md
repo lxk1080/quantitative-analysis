@@ -113,7 +113,6 @@ Worker 将“条件不满足”和“数据不可用”分别写为 `not_matched
 | `daily_raw_bars`                       | 原始日线锚点数据       |
 | `daily_bars`                           | 前复权日线             |
 | `daily_indicators`                     | MA、DKX、MADKX10       |
-| `realtime_quotes`                      | 旧版实时行情表，当前盘中快照存为本地 JSON |
 | `sync_jobs`                            | 同步与筛选的异步任务   |
 | `screening_rules`                      | 内置规则元数据         |
 | `screening_runs` / `screening_results` | 筛选运行与结果         |

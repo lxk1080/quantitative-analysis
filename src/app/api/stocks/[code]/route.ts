@@ -7,6 +7,7 @@ import { rawDb } from "@/db/client";
 import { isSnapshotTradingDay } from "@/server/trading-calendar";
 
 export const runtime = "nodejs";
+const MAX_DAILY_BARS = 90;
 
 type StoredBar = {
   tradeDate: string;
@@ -139,11 +140,11 @@ export async function GET(
 ) {
   const { code } = await params;
   const requestedDays = Number(
-    new URL(request.url).searchParams.get("days") ?? 70,
+    new URL(request.url).searchParams.get("days") ?? MAX_DAILY_BARS,
   );
   const days = Number.isInteger(requestedDays)
-    ? Math.min(90, Math.max(1, requestedDays))
-    : 70;
+    ? Math.min(MAX_DAILY_BARS, Math.max(1, requestedDays))
+    : MAX_DAILY_BARS;
   if (!/^\d{6}$/.test(code))
     return NextResponse.json({ error: "股票代码格式无效" }, { status: 400 });
   const security = rawDb

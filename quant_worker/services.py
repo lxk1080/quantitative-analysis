@@ -64,7 +64,7 @@ def _local_active_codes(connection: sqlite3.Connection, *, include_st: bool = Fa
 
 
 def _history_candidates(connection: sqlite3.Connection, include_today: bool = False) -> tuple[list[date], list[date]]:
-    """Find 70 latest Tushare-backed trading dates without a paid calendar API."""
+    """Find synced and missing dates within the configured Tushare history window."""
     known = {date.fromisoformat(row["trade_date"]): int(row["row_count"]) for row in connection.execute("SELECT trade_date, row_count FROM history_sync_dates")}
     completed: list[date] = []
     missing: list[date] = []

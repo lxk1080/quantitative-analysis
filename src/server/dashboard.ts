@@ -21,7 +21,6 @@ export type DashboardStatus = {
   securities: number;
   dailyBars: number;
   latestTradeDate: string | null;
-  latestQuoteAt: string | null;
   pendingJobs: number;
   latestJob: { id: string; kind: string; status: string; createdAt: string; summary?: string | null } | null;
   defaultRuleId: string | null;
@@ -29,7 +28,7 @@ export type DashboardStatus = {
 
 export function getDashboardStatus(): DashboardStatus {
   if (!databaseReady()) {
-    return { ready: false, totalSecurities: 0, securities: 0, dailyBars: 0, latestTradeDate: null, latestQuoteAt: null, pendingJobs: 0, latestJob: null, defaultRuleId: null };
+    return { ready: false, totalSecurities: 0, securities: 0, dailyBars: 0, latestTradeDate: null, pendingJobs: 0, latestJob: null, defaultRuleId: null };
   }
   const latestJob = rawDb.prepare(
     "SELECT id, kind, status, created_at AS createdAt, summary_json AS summary FROM sync_jobs ORDER BY created_at DESC LIMIT 1",
@@ -41,7 +40,6 @@ export function getDashboardStatus(): DashboardStatus {
     securities: Number(scalar("SELECT COUNT(*) AS value FROM securities WHERE security_type='A_SHARE' AND is_st=0 AND is_active=1")),
     dailyBars: Number(scalar("SELECT COUNT(*) AS value FROM daily_bars WHERE quality_status='valid'")),
     latestTradeDate: scalar("SELECT MAX(trade_date) AS value FROM daily_bars") as string | null,
-    latestQuoteAt: scalar("SELECT MAX(fetched_at) AS value FROM realtime_quotes") as string | null,
     pendingJobs: Number(scalar("SELECT COUNT(*) AS value FROM sync_jobs WHERE status IN ('queued','running')")),
     latestJob: latestJob ?? null,
     defaultRuleId: defaultRule?.id ?? null,
