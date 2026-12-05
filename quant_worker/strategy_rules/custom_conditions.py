@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
 from quant_worker.strategy_rules.universe import UNIVERSE_EXCLUSIONS, excluded_security_reason
@@ -31,6 +31,70 @@ def _limit_up_status(bar: dict[str, Any], code: str) -> tuple[bool, Decimal] | N
         return None
     target = _limit_price(float(pre_close), code)
     return Decimal(str(raw_close)) + Decimal("0.005") >= target, target
+
+
+def _evaluate_high_consolidation(condition: dict[str, Any], bars: list[dict[str, Any]]) -> Any:
+    count = condition.get("bars", 12)
+    min_sideways = condition.get("min_sideways_bars", 3)
+    if type(count) is not int or type(min_sideways) is not int or not 1 <= min_sideways < count:
+        return _unavailable(condition, "横盘根数须为小于总根数的正整数")
+    try:
+        min_gain = Decimal(str(condition.get("min_gain", 25))) / 100
+        max_gain = Decimal(str(condition.get("max_gain", 60))) / 100
+        max_up = Decimal(str(condition.get("max_up", 5))) / 100
+        max_down = Decimal(str(condition.get("max_down", 10))) / 100
+    except InvalidOperation:
+        return _unavailable(condition, "涨幅或横盘偏离参数无效")
+    if not all(value.is_finite() and value >= 0 for value in (min_gain, max_gain, max_up, max_down)) or min_gain > max_gain:
+        return _unavailable(condition, "涨幅或横盘偏离参数无效")
+    if len(bars) < count:
+        return _unavailable(condition, f"高位横盘至少需要 {count} 根有效日线（现有 {len(bars)} 根）")
+
+    window = bars[-count:]
+    prices: list[tuple[Decimal, Decimal]] = []
+    for bar in window:
+        try:
+            opening = Decimal(str(bar.get("open_qfq")))
+            closing = Decimal(str(bar.get("close_qfq")))
+        except InvalidOperation:
+            return _unavailable(condition, "高位横盘缺少有效开盘价或收盘价")
+        if not all(price.is_finite() and price > 0 for price in (opening, closing)):
+            return _unavailable(condition, "高位横盘缺少有效开盘价或收盘价")
+        prices.append((opening, closing))
+
+    # Each suffix stores the lowest and highest opening or closing price.
+    sideways_ranges = [(min(prices[-1]), max(prices[-1]))]
+    for opening, closing in reversed(prices[:-1]):
+        low, high = sideways_ranges[-1]
+        sideways_ranges.append((min(low, opening, closing), max(high, opening, closing)))
+    sideways_ranges.reverse()
+
+    min_open, max_close = prices[0]
+    low_index = high_index = 0
+    for index in range(count - min_sideways):
+        opening, closing = prices[index]
+        if opening <= min_open:
+            min_open, low_index = opening, index
+        if closing > max_close:
+            max_close, high_index = closing, index
+        gain_amount = max_close - min_open
+        if gain_amount > min_open * max_gain:
+            return _result(condition, "not_matched", {}, "拉升段涨幅已超过上限")
+        if low_index > high_index or gain_amount < min_open * min_gain:
+            continue
+        sideways_low, sideways_high = sideways_ranges[index + 1]
+        if sideways_low < max_close * (1 - max_down) or sideways_high > max_close * (1 + max_up):
+            continue
+        values = {
+            "split_date": window[index].get("trade_date"),
+            "gain_percent": float(gain_amount / min_open * 100),
+            "sideways_bars": count - index - 1,
+            "reference_price": float(max_close),
+            "sideways_low": float(sideways_low),
+            "sideways_high": float(sideways_high),
+        }
+        return _result(condition, "matched", values, f"拉升 {values['gain_percent']:.2f}%，随后高位横盘 {values['sideways_bars']} 根 K 线")
+    return _result(condition, "not_matched", {}, "未找到同时满足拉升和横盘要求的分界点")
 
 
 def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]) -> Any | None:
@@ -134,6 +198,9 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
             return _unavailable(condition, "缺少有效收盘价，无法计算区间涨幅")
         change = (float(last_close) / float(baseline_close) - 1) * 100
         return _result(condition, "matched" if change < maximum else "not_matched", {"interval_return": change}, f"最近 {days} 个交易日区间涨幅 {change:.2f}%")
+
+    if kind == "high_consolidation":
+        return _evaluate_high_consolidation(condition, context.get("bars", []))
 
     if kind == "volume_ratio_days_ago":
         offset, minimum = int(condition.get("days_ago", 0)), float(condition.get("minimum", 3))

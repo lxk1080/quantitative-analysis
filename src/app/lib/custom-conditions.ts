@@ -10,6 +10,29 @@ export const emptyStatus: Status = {
   defaultRuleId: null,
 };
 
+const highConsolidationDefaults = {
+  consolidationBars: 12,
+  consolidationMinGain: 25,
+  consolidationMaxGain: 60,
+  consolidationMinSidewaysBars: 3,
+  consolidationMaxUp: 5,
+  consolidationMaxDown: 10,
+};
+
+export function buildHighConsolidationCondition(config: Record<string, unknown>) {
+  const value = (key: keyof typeof highConsolidationDefaults) =>
+    Number(config[key] ?? highConsolidationDefaults[key]);
+  return {
+    type: "high_consolidation",
+    bars: value("consolidationBars"),
+    min_gain: value("consolidationMinGain"),
+    max_gain: value("consolidationMaxGain"),
+    min_sideways_bars: value("consolidationMinSidewaysBars"),
+    max_up: value("consolidationMaxUp"),
+    max_down: value("consolidationMaxDown"),
+  };
+}
+
 export const initialCustom: CustomConfig = {
   excludeSt: true,
   excludeStar: true,
@@ -35,6 +58,8 @@ export const initialCustom: CustomConfig = {
   interval: false,
   intervalDays: 4,
   intervalMaximum: 0,
+  highConsolidation: false,
+  ...highConsolidationDefaults,
   volumeRatio: false,
   volumeRatioDays: 0,
   volumeRatioMinimum: 3,
@@ -86,6 +111,8 @@ export function buildCustomDefinition(c: CustomConfig) {
       days: c.intervalDays,
       maximum: c.intervalMaximum,
     });
+  if (c.highConsolidation)
+    conditions.push(buildHighConsolidationCondition(c));
   if (c.volumeRatio)
     conditions.push({
       type: "volume_ratio_days_ago",
@@ -123,6 +150,12 @@ export function customSummary(c: CustomConfig) {
     parts.push(
       `最近 ${c.intervalDays} 个交易日的区间涨幅小于 ${c.intervalMaximum}%`,
     );
+  if (c.highConsolidation) {
+    const { bars, min_gain, max_gain, min_sideways_bars, max_up, max_down } = buildHighConsolidationCondition(c);
+    parts.push(
+      `最近 ${bars} 根 K 线，拉升段涨幅至少 ${min_gain}%，最多 ${max_gain}%，分界点 K 线后至少 ${min_sideways_bars} 根横盘 K 线，横盘向上最多偏离 ${max_up}%，向下最多偏离 ${max_down}%`,
+    );
+  }
   if (c.volumeRatio)
     parts.push(
       `${c.volumeRatioDays} 个交易日前的量比大于 ${c.volumeRatioMinimum}`,

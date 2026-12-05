@@ -45,6 +45,13 @@ export type CustomConfig = {
   interval: boolean;
   intervalDays: number;
   intervalMaximum: number;
+  highConsolidation: boolean;
+  consolidationBars: number;
+  consolidationMinGain: number;
+  consolidationMaxGain: number;
+  consolidationMinSidewaysBars: number;
+  consolidationMaxUp: number;
+  consolidationMaxDown: number;
   volumeRatio: boolean;
   volumeRatioDays: number;
   volumeRatioMinimum: number;

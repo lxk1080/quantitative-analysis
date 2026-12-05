@@ -27,6 +27,20 @@ export function CustomEditor({
     !Number.isInteger(value.limitStreakDaysAgo) || value.limitStreakDaysAgo < 0 ||
     !Number.isInteger(value.limitStreakMinimum) || value.limitStreakMinimum < 1
   );
+  const invalidConsolidation = value.highConsolidation && (
+    !Number.isInteger(value.consolidationBars) ||
+    !Number.isInteger(value.consolidationMinSidewaysBars) ||
+    value.consolidationMinSidewaysBars < 1 ||
+    value.consolidationMinSidewaysBars >= value.consolidationBars ||
+    ![
+      value.consolidationMinGain,
+      value.consolidationMaxGain,
+      value.consolidationMaxUp,
+      value.consolidationMaxDown,
+    ].every((item) => Number.isFinite(item) && item >= 0) ||
+    value.consolidationMinGain > value.consolidationMaxGain
+  );
+  const invalid = invalidStreak || invalidConsolidation;
 
   async function favorite() {
     if (!(await onFavorite(favoriteName))) return;
@@ -61,11 +75,14 @@ export function CustomEditor({
         <div className="custom-modal-body">
           <CustomBuilder value={value} onChange={onChange} />
           {invalidStreak && <p className="form-error">交易日偏移须为非负整数，连板数须为正整数。</p>}
+          {invalidConsolidation && (
+            <p className="form-error">横盘根数须为小于总根数的正整数，涨幅下限不能超过上限，百分比须为非负数。</p>
+          )}
         </div>
         <footer className="custom-modal-footer">
           {!isEditing && (
             <button
-              disabled={invalidStreak}
+              disabled={invalid}
               onClick={() => {
                 setFavoriteName("自定义条件");
                 setFavoriteOpen(true);
@@ -74,7 +91,7 @@ export function CustomEditor({
               收藏
             </button>
           )}
-          <button className="primary" onClick={confirm} disabled={invalidStreak}>
+          <button className="primary" onClick={confirm} disabled={invalid}>
             确定
           </button>
         </footer>
@@ -196,6 +213,25 @@ function CustomBuilder({
         />
         <span>%</span>
       </Row>
+      <Row
+        enabled={value.highConsolidation}
+        toggle={() => toggle("highConsolidation")}
+        note="只使用开盘价和收盘价。横盘偏离以前段最高收盘价为基准，上下影线不参与计算。"
+      >
+        <span>最近</span>
+        <Num label="K 线总根数" min={2} value={value.consolidationBars} change={(v) => number("consolidationBars", v)} />
+        <span>根 K 线，拉升段涨幅至少</span>
+        <Num label="最低拉升涨幅" min={0} step="any" value={value.consolidationMinGain} change={(v) => number("consolidationMinGain", v)} />
+        <span>%，最多</span>
+        <Num label="最高拉升涨幅" min={0} step="any" value={value.consolidationMaxGain} change={(v) => number("consolidationMaxGain", v)} />
+        <span>%，分界点 K 线后至少</span>
+        <Num label="最少横盘根数" min={1} value={value.consolidationMinSidewaysBars} change={(v) => number("consolidationMinSidewaysBars", v)} />
+        <span>根横盘 K 线，横盘向上最多偏离</span>
+        <Num label="最大向上偏离" min={0} step="any" value={value.consolidationMaxUp} change={(v) => number("consolidationMaxUp", v)} />
+        <span>%，向下最多偏离</span>
+        <Num label="最大向下偏离" min={0} step="any" value={value.consolidationMaxDown} change={(v) => number("consolidationMaxDown", v)} />
+        <span>%</span>
+      </Row>
       <Row enabled={value.volumeRatio} toggle={() => toggle("volumeRatio")}>
         <Num
           value={value.volumeRatioDays}
@@ -207,7 +243,11 @@ function CustomBuilder({
           change={(v) => number("volumeRatioMinimum", v)}
         />
       </Row>
-      <Row enabled={value.deviation} toggle={() => toggle("deviation")}>
+      <Row
+        enabled={value.deviation}
+        toggle={() => toggle("deviation")}
+        note="当天的收盘价为盘中实时价格"
+      >
         <Num
           value={value.deviationLower}
           change={(v) => number("deviationLower", v)}
@@ -259,15 +299,18 @@ function Row({
   enabled,
   toggle,
   children,
+  note,
 }: {
   enabled: boolean;
   toggle: () => void;
   children: ReactNode;
+  note?: string;
 }) {
   return (
-    <label className={`custom-row ${enabled ? "enabled" : ""}`}>
+    <label className={`custom-row ${enabled ? "enabled" : ""}${note ? " has-note" : ""}`}>
       <input type="checkbox" checked={enabled} onChange={toggle} />
       <span className="custom-row-content">{children}</span>
+      {note && <span className="custom-row-note">{note}</span>}
     </label>
   );
 }
@@ -277,11 +320,13 @@ function Num({
   change,
   label,
   min,
+  step,
 }: {
   value: number;
   change: (value: string) => void;
   label?: string;
   min?: number;
+  step?: number | "any";
 }) {
   return (
     <input
@@ -289,6 +334,7 @@ function Num({
       type="number"
       aria-label={label}
       min={min}
+      step={step}
       value={value}
       onChange={(event) => change(event.target.value)}
     />

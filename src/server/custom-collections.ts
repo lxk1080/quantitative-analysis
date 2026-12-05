@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { buildHighConsolidationCondition } from "@/app/lib/custom-conditions";
+
 export type CustomCollection = {
   id: string;
   title: string;
@@ -72,6 +74,7 @@ export function collectionDefinition(config: Record<string, unknown>) {
   if (on("rank")) conditions.push({ type: "two_month_return_rank", top: v("rankTop", 30) });
   if (on("dailyRange")) conditions.push({ type: "daily_return_range", days: v("dailyRangeDays", 4), lower: v("dailyRangeLower"), upper: v("dailyRangeUpper", 3) });
   if (on("interval")) conditions.push({ type: "interval_return_below", days: v("intervalDays", 4), maximum: v("intervalMaximum") });
+  if (on("highConsolidation")) conditions.push(buildHighConsolidationCondition(config));
   if (on("volumeRatio")) conditions.push({ type: "volume_ratio_days_ago", days_ago: v("volumeRatioDays"), minimum: v("volumeRatioMinimum", 3) });
   if (on("deviation")) conditions.push({ type: "close_dkx_deviation", lower: v("deviationLower", -2), days_ago: v("deviationDaysAgo"), upper: v("deviationUpper", 5) });
   return { version: 1, operator: "all", conditions };

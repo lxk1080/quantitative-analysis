@@ -131,3 +131,37 @@ class UnifiedScreeningTests(unittest.TestCase):
                 context = dict(self.context(bars), today="2026-09-07")
                 self.assertEqual(evaluate_condition(dict(type="today_candle", direction=direction), context).status, "matched")
                 self.assertEqual(evaluate_condition(dict(type="today_candle"), dict(context, today="2026-09-08")).status, "unavailable")
+
+    def test_high_consolidation_includes_gain_and_sideways_boundaries(self):
+        for peak in (125, 160):
+            with self.subTest(peak=peak):
+                bars = [
+                    dict(trade_date=str(index), open_qfq=opening, close_qfq=closing, high_qfq=999, low_qfq=1)
+                    for index, (opening, closing) in enumerate(
+                        [(100, 110), (110, peak), (peak * 9 / 10, peak), (peak, peak * 105 / 100), (peak, peak)]
+                    )
+                ]
+                condition = dict(type="high_consolidation", bars=5)
+                result = evaluate_condition(condition, self.context(bars))
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.values["split_date"], "1")
+                self.assertEqual(result.values["sideways_bars"], 3)
+                self.assertEqual(evaluate_condition(condition, self.context(bars[1:])).status, "unavailable")
+
+    def test_high_consolidation_continues_after_a_candidate_fails(self):
+        prices = [(100, 120), (120, 125), (125, 139), (139, 140), (140, 141), (141, 142)]
+        bars = [
+            dict(trade_date=str(index), open_qfq=opening, close_qfq=closing)
+            for index, (opening, closing) in enumerate(prices)
+        ]
+        condition = dict(type="high_consolidation", bars=6)
+        result = evaluate_condition(condition, self.context(bars))
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.values["split_date"], "2")
+        self.assertEqual(evaluate_condition(dict(condition, max_gain=38), self.context(bars)).status, "not_matched")
+
+    def test_high_consolidation_uses_last_low_open_and_first_high_close(self):
+        prices = [(100, 125), (100, 125), (120, 121), (121, 122), (122, 123)]
+        bars = [dict(open_qfq=opening, close_qfq=closing) for opening, closing in prices]
+        result = evaluate_condition(dict(type="high_consolidation", bars=5), self.context(bars))
+        self.assertEqual(result.status, "not_matched")
