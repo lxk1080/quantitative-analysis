@@ -9,7 +9,7 @@ from typing import Any
 from quant_worker.database import transaction, utc_now
 from quant_worker.rules import evaluate_rule
 from quant_worker.screening_data import build_screening_bars
-from quant_worker.services import ensure_screening_data, sync_daily_bars, sync_realtime_quotes
+from quant_worker.services import ensure_screening_data, sync_daily_bars
 from quant_worker.strategy_rules.registry import PRESET_EVALUATORS
 from quant_worker.strategy_rules.universe import UNIVERSE_EXCLUSIONS, excluded_security_reason
 
@@ -81,7 +81,7 @@ def run_screening(connection: sqlite3.Connection, payload: dict[str, Any], job_i
     include_st = rule_id == "custom-rule" and "exclude_st" not in condition_types
     # A screening task is self-sufficient: backfill history first, then use a
     # configured intraday cache or the authoritative daily data when available.
-    mode, intraday_prices = ensure_screening_data(connection, job_id, int(payload.get("max_workers", 4)), include_st=include_st, use_existing_realtime=payload.get("use_existing_realtime") is True)
+    mode, intraday_prices = ensure_screening_data(connection, job_id, int(payload.get("max_workers", 4)), use_existing_realtime=payload.get("use_existing_realtime") is True)
     latest_date = connection.execute("SELECT MAX(trade_date) AS value FROM daily_bars").fetchone()["value"]
     if latest_date is None:
         raise ValueError("no daily bars available")
@@ -150,8 +150,6 @@ def process_one_job(connection: sqlite3.Connection) -> bool:
             summary = run_screening(connection, payload, job["id"])
         elif job["kind"] == "daily_sync":
             summary = sync_daily_bars(connection, job["id"], int(payload.get("max_workers", 4)))
-        elif job["kind"] == "realtime_sync":
-            summary = sync_realtime_quotes(connection, job["id"], int(payload.get("max_workers", 4)))
         else:
             raise ValueError(f"unsupported job kind: {job['kind']}")
         connection.execute(

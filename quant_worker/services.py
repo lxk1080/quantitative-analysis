@@ -13,7 +13,7 @@ from quant_worker.indicators import calculate_indicators
 from quant_worker.models import DailyBar, MarketSnapshotBarInput, RawDailyBarInput, SecurityInput
 from quant_worker.providers.akshare_provider import AkshareProvider
 from quant_worker.providers.tushare_provider import TushareDailyProvider
-from quant_worker.trading_calendar import is_snapshot_trading_day, shanghai_today
+from quant_worker.trading_calendar import is_snapshot_trading_day
 
 
 def _write_audit(connection: sqlite3.Connection, job_id: str, event_type: str, message: str, provider: str | None = None) -> None:
@@ -50,13 +50,11 @@ def _upsert_securities(connection: sqlite3.Connection, securities: Iterable[Secu
     return len(values)
 
 
-def _refresh_universe(connection: sqlite3.Connection, job_id: str, provider: AkshareProvider) -> list[str]:
+def _refresh_universe(connection: sqlite3.Connection, job_id: str, provider: AkshareProvider) -> None:
     _write_audit(connection, job_id, "universe_start", "Refreshing A-share universe from AKShare", provider.name)
     securities = provider.list_securities()
     _upsert_securities(connection, securities)
-    codes = [item.code for item in securities]
-    _write_audit(connection, job_id, "universe_finished", f"A-share universe: {len(codes)}", provider.name)
-    return codes
+    _write_audit(connection, job_id, "universe_finished", f"A-share universe: {len(securities)}", provider.name)
 
 
 def _local_active_codes(connection: sqlite3.Connection, *, include_st: bool = False) -> list[str]:
@@ -107,14 +105,6 @@ def _mark_history_date(connection: sqlite3.Connection, trade_date: date, row_cou
     )
 
 
-def _mark_st_history_date(connection: sqlite3.Connection, trade_date: date, row_count: int) -> None:
-    connection.execute(
-        """INSERT INTO history_st_sync_dates(trade_date, provider_name, row_count, completed_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT(trade_date) DO UPDATE SET provider_name=excluded.provider_name, row_count=excluded.row_count, completed_at=excluded.completed_at""",
-        (trade_date.isoformat(), TushareDailyProvider.name, row_count, utc_now()),
-    )
-
-
 def _derive_qfq_bars(raw_rows: list[sqlite3.Row]) -> list[DailyBar]:
     if not raw_rows:
         return []
@@ -160,27 +150,22 @@ def _rebuild_stock_history(connection: sqlite3.Connection, code: str, data_versi
     return True
 
 
-def sync_history_if_needed(connection: sqlite3.Connection, job_id: str, codes: list[str], *, include_today: bool = False, include_st: bool = False) -> dict[str, int]:
+def sync_history_if_needed(connection: sqlite3.Connection, job_id: str, *, include_today: bool = False) -> dict[str, int]:
     known, missing = _history_candidates(connection, include_today)
-    st_missing: list[date] = []
-    if include_st:
-        st_known = {date.fromisoformat(row[0]) for row in connection.execute("SELECT trade_date FROM history_st_sync_dates")}
-        st_missing = [item for item in known if item not in st_known]
-    target_dates = list(dict.fromkeys([*missing, *st_missing]))
-    if not target_dates:
+    if not missing:
         return {"known_dates": len(known), "downloaded_dates": 0, "raw_rows": 0, "rebuilt": 0}
+    codes = _local_active_codes(connection, include_st=True)
+    allowed_codes = set(codes)
     provider = TushareDailyProvider()
-    total = len(target_dates) + len(codes)
+    total = len(missing) + len(codes)
     _set_progress(connection, job_id, 0, total)
     fetched_dates = raw_count = 0
     today = datetime.now(ZoneInfo(SHANGHAI_TIMEZONE)).date()
-    for index, target_date in enumerate(target_dates, start=1):
+    for index, target_date in enumerate(missing, start=1):
         rows = provider.fetch_trade_date(target_date)
         if rows:
-            saved = _store_raw_day(connection, rows, set(codes))
+            saved = _store_raw_day(connection, rows, allowed_codes)
             _mark_history_date(connection, target_date, len(rows))
-            if include_st:
-                _mark_st_history_date(connection, target_date, len(rows))
             fetched_dates += 1
             raw_count += saved
             _write_audit(connection, job_id, "history_date_saved", f"{target_date}: {saved} daily rows", provider.name)
@@ -192,15 +177,13 @@ def sync_history_if_needed(connection: sqlite3.Connection, job_id: str, codes: l
                 _write_audit(connection, job_id, "history_today_pending", f"{target_date}: Tushare daily not available yet; will retry", provider.name)
             else:
                 _mark_history_date(connection, target_date, 0)
-                if include_st:
-                    _mark_st_history_date(connection, target_date, 0)
                 _write_audit(connection, job_id, "history_date_empty", f"{target_date}: non-trading day or no data", provider.name)
         _set_progress(connection, job_id, index, total)
     revision = int(connection.execute("SELECT COALESCE(MAX(data_version), 0) + 1 FROM daily_bars").fetchone()[0])
     rebuilt = 0
     for index, code in enumerate(codes, start=1):
         rebuilt += int(_rebuild_stock_history(connection, code, revision))
-        _set_progress(connection, job_id, len(target_dates) + index, total)
+        _set_progress(connection, job_id, len(missing) + index, total)
     _write_audit(connection, job_id, "history_finished", f"Tushare dates={fetched_dates}, raw rows={raw_count}, rebuilt={rebuilt}", provider.name)
     return {"known_dates": len(known), "downloaded_dates": fetched_dates, "raw_rows": raw_count, "rebuilt": rebuilt}
 
@@ -338,7 +321,7 @@ def sync_daily_bars(connection: sqlite3.Connection, job_id: str, max_workers: in
     tushare_ready = _is_tushare_daily_available()
     known, missing = _history_candidates(connection, include_today=tushare_ready)
     if missing:
-        history = sync_history_if_needed(connection, job_id, codes, include_today=tushare_ready)
+        history = sync_history_if_needed(connection, job_id, include_today=tushare_ready)
         current = "已按缺失交易日从 Tushare 补齐并重建前复权与指标"
     else:
         history = {"known_dates": len(known), "downloaded_dates": 0, "raw_rows": 0, "rebuilt": 0}
@@ -347,38 +330,20 @@ def sync_daily_bars(connection: sqlite3.Connection, job_id: str, max_workers: in
     return {"universe": len(codes), **history, "current": current}
 
 
-def sync_realtime_quotes(connection: sqlite3.Connection, job_id: str, max_workers: int = 4) -> dict[str, int | str]:
-    if not is_snapshot_trading_day(shanghai_today()):
-        return {"mode": "post_close", "records": 0, "database_writes": 0}
-    provider = AkshareProvider(max_workers=max_workers)
-    codes = [row[0] for row in connection.execute("SELECT code FROM securities WHERE security_type='A_SHARE' AND is_st=0 AND is_active=1")]
-    if not codes:
-        codes = _refresh_universe(connection, job_id, provider)
-    if _is_tushare_daily_available():
-        history = sync_history_if_needed(connection, job_id, codes, include_today=True)
-        result: dict[str, int | str] = {"mode": "tushare_after_1600", **history}
-    else:
-        snapshot, cached = _get_intraday_snapshot(connection, job_id, provider)
-        result = {"mode": "akshare_cache_hit" if cached else "akshare_cache_saved", "records": len(snapshot), "database_writes": 0}
-    _write_provider_summary(connection, job_id, provider)
-    return result
-
-
-def ensure_screening_data(connection: sqlite3.Connection, job_id: str, max_workers: int = 4, *, include_st: bool = False, use_existing_realtime: bool = False) -> tuple[str, dict[str, dict[str, float]]]:
-    codes = _local_active_codes(connection, include_st=include_st)
+def ensure_screening_data(connection: sqlite3.Connection, job_id: str, max_workers: int = 4, *, use_existing_realtime: bool = False) -> tuple[str, dict[str, dict[str, float]]]:
+    codes = _local_active_codes(connection, include_st=True)
     provider: AkshareProvider | None = None
-    if not codes or include_st:
+    if not codes:
         provider = AkshareProvider(max_workers=max_workers)
-        codes = _refresh_universe(connection, job_id, provider)
-        if not include_st:
-            codes = _local_active_codes(connection)
+        _refresh_universe(connection, job_id, provider)
+        codes = _local_active_codes(connection, include_st=True)
     screening_time = datetime.now(ZoneInfo(SHANGHAI_TIMEZONE))
     today = screening_time.date()
     if screening_time.time() < time(9, 15) or not is_snapshot_trading_day(today):
-        sync_history_if_needed(connection, job_id, codes, include_st=include_st)
+        sync_history_if_needed(connection, job_id)
         mode, prices = "post_close", {}
     elif _is_tushare_daily_available():
-        sync_history_if_needed(connection, job_id, codes, include_today=True, include_st=include_st)
+        sync_history_if_needed(connection, job_id, include_today=True)
         has_today_daily = connection.execute("SELECT 1 FROM history_sync_dates WHERE trade_date=? AND row_count>0", (today.isoformat(),)).fetchone() is not None
         if has_today_daily:
             mode, prices = "post_close", {}
@@ -390,7 +355,7 @@ def ensure_screening_data(connection: sqlite3.Connection, job_id: str, max_worke
             snapshot, _ = _get_intraday_snapshot(connection, job_id, provider, use_existing_today=use_existing_realtime)
             mode, prices = "intraday", _snapshot_qfq_prices(connection, snapshot, set(codes))
     else:
-        sync_history_if_needed(connection, job_id, codes, include_st=include_st)
+        sync_history_if_needed(connection, job_id)
         if provider is None:
             provider = AkshareProvider(max_workers=max_workers)
         snapshot, _ = _get_intraday_snapshot(connection, job_id, provider, use_existing_today=use_existing_realtime)

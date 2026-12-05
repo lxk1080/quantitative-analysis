@@ -4,16 +4,70 @@ import json
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from quant_worker.database import apply_migrations, connect
 from quant_worker.demo import seed_demo_data
 from quant_worker.config import RETAINED_TRADING_DAYS
+from quant_worker.models import RawDailyBarInput
+from quant_worker.services import sync_daily_bars
 from quant_worker.worker import process_one_job, run_screening
 
 
 class WorkerTests(unittest.TestCase):
+    def test_manual_and_screening_sync_share_the_same_st_inclusive_history(self):
+        now = datetime.fromisoformat("2026-12-07T16:30:00+08:00")
+        previous = datetime.fromisoformat("2026-12-04").date()
+        stock_codes = ("000001", "000002")
+        for manual_first in (True, False):
+            with (
+                self.subTest(manual_first=manual_first),
+                closing(connect(Path(":memory:"))) as db,
+                patch("quant_worker.services.datetime") as clock,
+                patch("quant_worker.services.RETAINED_TRADING_DAYS", 2),
+                patch("quant_worker.services.is_snapshot_trading_day", return_value=True),
+                patch("quant_worker.services._refresh_universe") as refresh,
+                patch("quant_worker.services._write_provider_summary"),
+                patch("quant_worker.services.TushareDailyProvider") as provider,
+            ):
+                clock.now.return_value = now
+                provider.name = provider.return_value.name = "test"
+                fetch_daily = provider.return_value.fetch_trade_date
+                fetch_daily.side_effect = lambda day: [
+                    RawDailyBarInput(code, day, 10, 11, 9, 9, 10, 100, 1000, "test", now)
+                    for code in stock_codes
+                ]
+                apply_migrations(db)
+                db.executemany(
+                    """INSERT INTO securities(code, exchange, name, security_type, is_st, updated_at)
+                       VALUES (?, 'SZ', ?, 'A_SHARE', ?, ?)""",
+                    [(stock_codes[0], "普通股", 0, now.isoformat()), (stock_codes[1], "ST 股", 1, now.isoformat())],
+                )
+                db.execute(
+                    """INSERT INTO sync_jobs(id, kind, payload_json, status, created_at)
+                       VALUES ('test-job', 'screening', '{}', 'running', ?)""",
+                    (now.isoformat(),),
+                )
+                if manual_first:
+                    sync_daily_bars(db, "test-job")
+                for exclude_st in (True, False):
+                    conditions = [{"type": "today_candle"}]
+                    if exclude_st:
+                        conditions.insert(0, {"type": "exclude_st"})
+                    result = run_screening(db, {
+                        "rule_id": "custom-rule",
+                        "definition": {"operator": "all", "conditions": conditions},
+                    }, "test-job")
+                    self.assertEqual(result["matched"], 1 if exclude_st else 2)
+                    self.assertEqual(fetch_daily.call_args_list, [call(now.date()), call(previous)])
+                self.assertEqual(refresh.call_count, int(manual_first))
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM daily_bars WHERE stock_code=?", (stock_codes[1],)).fetchone()[0], 2)
+                self.assertIsNone(db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_st_sync_dates'"
+                ).fetchone())
+
     def test_intraday_candle_condition_keeps_stocks_without_quotes_unavailable(self):
         with closing(connect(Path(":memory:"))) as connection:
             apply_migrations(connection)
