@@ -12,6 +12,7 @@ import {
 import { CustomEditor } from "./components/custom-editor";
 import { RuleSelector } from "./components/rule-selector";
 import { ScreeningResults } from "./components/screening-results";
+import { TradingCalendarStatus } from "./components/trading-calendar-status";
 import { UsernameGate, useUsername } from "./components/username-gate";
 import { Metric, Progress } from "./components/status-widgets";
 import {
@@ -344,8 +345,9 @@ export default function HomePage() {
 
   return (
     <main className="shell">
-      <header>
+      <header className="dashboard-heading">
         <h1 className="home-title">量化分析</h1>
+        <TradingCalendarStatus />
       </header>
       <section className="notice">
         <strong>数据策略：</strong>数据库日线只以 Tushare 为准；16:00 前仅使用

@@ -4,6 +4,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 
 import { rawDb } from "@/db/client";
+import { isSnapshotTradingDay } from "@/server/trading-calendar";
 
 export const runtime = "nodejs";
 
@@ -89,6 +90,7 @@ async function loadSnapshotBar(code: string) {
 }
 
 async function buildIntradayBar(code: string, bars: StoredBar[]) {
+  if (!(await isSnapshotTradingDay())) return null;
   const snapshot = await loadSnapshotBar(code);
   if (!snapshot) return null;
   const tradeDate = shanghaiDate(snapshot.quote_time);

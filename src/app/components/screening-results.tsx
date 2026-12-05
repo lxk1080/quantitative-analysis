@@ -47,8 +47,8 @@ export function ScreeningResults({ result, username, ruleTitle }: {
                 <span aria-hidden="true" />
               </button>
               <span id={modeHelpId} className="screening-mode-tooltip" role="tooltip">
-                <span><strong>盘中</strong>　16:00 前，或 16:00 后当天的正式日线尚未同步时，使用历史日线和 AKShare 当天快照。快照最新价作为当天的临时收盘价。</span>
-                <span><strong>盘后</strong>　16:00 后且当天的 Tushare 正式日线已同步时，使用数据库里的正式日线。</span>
+                <span><strong>盘中</strong>　交易日 16:00 前，或 16:00 后当天的正式日线尚未同步时，使用历史日线和 AKShare 当天快照。快照最新价作为当天的临时收盘价。</span>
+                <span><strong>盘后</strong>　当天的 Tushare 正式日线已同步、市场休市或日历尚未确认当天开市时，使用数据库里已有的正式日线。</span>
                 <span>15:00 收盘后仍可能显示「盘中」。「数据截至」是正式日线的最新日期，盘中快照的拉取时间会单独显示。</span>
               </span>
             </span>

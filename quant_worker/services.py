@@ -13,6 +13,7 @@ from quant_worker.indicators import calculate_indicators
 from quant_worker.models import DailyBar, MarketSnapshotBarInput, RawDailyBarInput, SecurityInput
 from quant_worker.providers.akshare_provider import AkshareProvider
 from quant_worker.providers.tushare_provider import TushareDailyProvider
+from quant_worker.trading_calendar import is_snapshot_trading_day, shanghai_today
 
 
 def _write_audit(connection: sqlite3.Connection, job_id: str, event_type: str, message: str, provider: str | None = None) -> None:
@@ -347,6 +348,8 @@ def sync_daily_bars(connection: sqlite3.Connection, job_id: str, max_workers: in
 
 
 def sync_realtime_quotes(connection: sqlite3.Connection, job_id: str, max_workers: int = 4) -> dict[str, int | str]:
+    if not is_snapshot_trading_day(shanghai_today()):
+        return {"mode": "post_close", "records": 0, "database_writes": 0}
     provider = AkshareProvider(max_workers=max_workers)
     codes = [row[0] for row in connection.execute("SELECT code FROM securities WHERE security_type='A_SHARE' AND is_st=0 AND is_active=1")]
     if not codes:
@@ -369,10 +372,13 @@ def ensure_screening_data(connection: sqlite3.Connection, job_id: str, max_worke
         codes = _refresh_universe(connection, job_id, provider)
         if not include_st:
             codes = _local_active_codes(connection)
-    if _is_tushare_daily_available():
+    today = shanghai_today()
+    if not is_snapshot_trading_day(today):
+        sync_history_if_needed(connection, job_id, codes, include_st=include_st)
+        mode, prices = "post_close", {}
+    elif _is_tushare_daily_available():
         sync_history_if_needed(connection, job_id, codes, include_today=True, include_st=include_st)
-        today = datetime.now(ZoneInfo(SHANGHAI_TIMEZONE)).date().isoformat()
-        has_today_daily = connection.execute("SELECT 1 FROM history_sync_dates WHERE trade_date=? AND row_count>0", (today,)).fetchone() is not None
+        has_today_daily = connection.execute("SELECT 1 FROM history_sync_dates WHERE trade_date=? AND row_count>0", (today.isoformat(),)).fetchone() is not None
         if has_today_daily:
             mode, prices = "post_close", {}
         else:

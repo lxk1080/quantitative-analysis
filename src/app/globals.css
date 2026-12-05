@@ -4,6 +4,9 @@ body { margin:0; background:var(--paper); color:var(--ink); font-family:Arial,"M
 .shell { max-width:1120px; margin:0 auto; padding:28px 24px 80px; }
 header { margin-bottom:28px; } .eyebrow { color:var(--accent); font-weight:700; letter-spacing:.13em; font-size:12px; }
 h1 { margin:8px 0; font-size:clamp(32px,5vw,48px); } h2 { margin-top:0; font-size:20px; } .home-title { font-size:clamp(20px,2.5vw,24px); }
+.dashboard-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; }
+.trading-calendar-status { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:var(--muted); font-size:13px; }
+.trading-calendar-status button { padding:5px 9px; }
 .lead,.muted { color:var(--muted); } .notice { margin-bottom:20px; border:1px solid #f4d9a9; background:var(--warning); padding:12px 16px; border-radius:10px; line-height:1.55; font-size:13px; }
 .grid { display:grid; gap:14px; } .metrics { grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr) minmax(0,0.8fr); margin-bottom:20px; }
 .metric,.panel { background:white; border:1px solid var(--line); border-radius:12px; box-shadow:0 4px 15px rgb(15 38 66 / 5%); }
