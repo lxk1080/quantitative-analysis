@@ -14,6 +14,24 @@ from quant_worker.worker import process_one_job, run_screening
 
 
 class WorkerTests(unittest.TestCase):
+    def test_intraday_candle_condition_keeps_stocks_without_quotes_unavailable(self):
+        with closing(connect(Path(":memory:"))) as connection:
+            apply_migrations(connection)
+            seed_demo_data(connection)
+            payload = {
+                "rule_id": "custom-rule",
+                "definition": {"operator": "all", "conditions": [{"type": "today_candle"}]},
+            }
+            with patch("quant_worker.worker.ensure_screening_data", return_value=("intraday", {})):
+                result = run_screening(connection, payload, "missing-quote")
+            rows = connection.execute(
+                "SELECT status, detail_json FROM screening_results WHERE run_id=?", (result["run_id"],)
+            ).fetchall()
+            self.assertEqual(len(rows), 3)
+            for row in rows:
+                self.assertEqual(row["status"], "unavailable")
+                self.assertEqual(json.loads(row["detail_json"])["reason"], "缺少可用的盘中前复权报价")
+
     def test_universe_filters_run_before_loading_history_and_ranking(self) -> None:
         with (
             tempfile.TemporaryDirectory() as directory,

@@ -359,8 +359,7 @@ export default function HomePage() {
         <TradingCalendarStatus />
       </header>
       <section className="notice">
-        <strong>数据策略：</strong>数据库日线只以 Tushare 为准；16:00 前仅使用
-        AKShare 临时快照，不写入数据库。
+        <strong>数据策略：</strong>数据库日线以 Tushare 为准。盘中筛选使用 AKShare 临时快照，快照不写入数据库。
       </section>
       <section className="grid metrics">
         <Metric

@@ -143,11 +143,11 @@ def evaluate_custom_condition(condition: dict[str, Any], context: dict[str, Any]
         if direction not in ("阴", "阳", "平"):
             return _unavailable(condition, "今日 K 线方向须为阴、阳或平")
         bar = _offset_bar(context, 0)
-        if bar is None or not context.get("today") or bar.get("trade_date") != context["today"]:
-            return _unavailable(condition, "缺少今日 K 线")
+        if bar is None:
+            return _unavailable(condition, "缺少可用 K 线")
         open_price, close_price = bar.get("open_qfq"), bar.get("close_qfq")
         if open_price is None or close_price is None:
-            return _unavailable(condition, "缺少今日开盘价或收盘价")
+            return _unavailable(condition, "最新 K 线缺少开盘价或收盘价")
         opening, closing = float(open_price), float(close_price)
         actual = "阴" if closing < opening else "阳" if closing > opening else "平"
         return _result(condition, "matched" if actual == direction else "not_matched", {"direction": actual}, f"今日收{actual}")

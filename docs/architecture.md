@@ -86,6 +86,8 @@ scripts/dev.mjs                  本地开发服务器启动脚本
 
 首页通过 `/api/trading-calendar` 查询日历状态并触发按需更新。Next.js 调用 Python 从新浪拉取日历，两端共享 `caches/trading-calendar.json`。Python 用它决定是否使用盘中快照筛选，Next.js 个股接口用它决定是否将当天快照合成为临时 K 线。正式历史日线仍由 Tushare 同步流程管理。
 
+筛选前由 Worker 结合交易日历和北京时间选择数据。休市、日历尚未确认开市、交易日 09:15 前，使用已有正式日线。交易日 09:15 起可使用当天快照，16:00 起先尝试同步 Tushare 当天日线，入库后直接使用正式日线，否则仍可走快照流程。规则层接收按日期排序的有效 K 线序列，「今日收阴／阳／平」使用序列最后一根。
+
 ### 4.2 筛选
 
 1. 页面将预设 ID 或自定义 JSON 定义提交到 `POST /api/screening-runs`。
@@ -109,7 +111,7 @@ Worker 将“条件不满足”和“数据不可用”分别写为 `not_matched
 | `daily_raw_bars`                       | 原始日线锚点数据       |
 | `daily_bars`                           | 前复权日线             |
 | `daily_indicators`                     | MA、DKX、MADKX10       |
-| `realtime_quotes`                      | 最新实时快照           |
+| `realtime_quotes`                      | 旧版实时行情表，当前盘中快照存为本地 JSON |
 | `sync_jobs`                            | 同步与筛选的异步任务   |
 | `screening_rules`                      | 内置规则元数据         |
 | `screening_runs` / `screening_results` | 筛选运行与结果         |

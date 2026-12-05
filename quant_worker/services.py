@@ -372,8 +372,9 @@ def ensure_screening_data(connection: sqlite3.Connection, job_id: str, max_worke
         codes = _refresh_universe(connection, job_id, provider)
         if not include_st:
             codes = _local_active_codes(connection)
-    today = shanghai_today()
-    if not is_snapshot_trading_day(today):
+    screening_time = datetime.now(ZoneInfo(SHANGHAI_TIMEZONE))
+    today = screening_time.date()
+    if screening_time.time() < time(9, 15) or not is_snapshot_trading_day(today):
         sync_history_if_needed(connection, job_id, codes, include_st=include_st)
         mode, prices = "post_close", {}
     elif _is_tushare_daily_available():

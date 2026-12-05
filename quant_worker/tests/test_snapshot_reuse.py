@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from quant_worker.services import _load_fresh_snapshot
+from quant_worker.services import _load_fresh_snapshot, ensure_screening_data
 
 
 class FixedDateTime(datetime):
@@ -19,6 +19,34 @@ class FixedDateTime(datetime):
 
 
 class SnapshotReuseTests(unittest.TestCase):
+    def test_screening_mode_at_open_and_after_daily_sync_cutoff(self):
+        cases = (
+            ("2026-12-07T09:14:59+08:00", True, False, "post_close"),
+            ("2026-12-07T09:15:00+08:00", True, False, "intraday"),
+            ("2026-12-05T10:00:00+08:00", False, False, "post_close"),
+            ("2026-12-07T16:00:00+08:00", True, True, "post_close"),
+            ("2026-12-07T16:00:00+08:00", True, False, "intraday"),
+        )
+        for timestamp, trading_day, daily_synced, expected in cases:
+            with (
+                self.subTest(timestamp=timestamp, daily_synced=daily_synced),
+                patch("quant_worker.services.datetime") as clock,
+                patch("quant_worker.services.is_snapshot_trading_day", return_value=trading_day),
+                patch("quant_worker.services._local_active_codes", return_value=["000001"]),
+                patch("quant_worker.services.sync_history_if_needed") as sync,
+                patch("quant_worker.services.AkshareProvider"),
+                patch("quant_worker.services._get_intraday_snapshot", return_value=([], False)) as snapshot,
+                patch("quant_worker.services._snapshot_qfq_prices", return_value={}),
+                patch("quant_worker.services._write_provider_summary"),
+            ):
+                clock.now.return_value = datetime.fromisoformat(timestamp)
+                db = Mock()
+                db.execute.return_value.fetchone.return_value = (1,) if daily_synced else None
+                mode, _ = ensure_screening_data(db, "screening-job")
+                self.assertEqual(mode, expected)
+                self.assertEqual(snapshot.call_count, int(expected == "intraday"))
+                self.assertEqual(sync.call_args.kwargs.get("include_today", False), timestamp[11:16] == "16:00")
+
     def save_snapshot(self, directory: Path, timestamp: str) -> None:
         captured = datetime.fromisoformat(timestamp)
         name = f"realtime-snapshot-{captured.strftime('%Y%m%d-%H%M%S')}.json"

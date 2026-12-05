@@ -109,7 +109,7 @@ class UnifiedScreeningTests(unittest.TestCase):
             dict(pre_close=12.1, raw_close=13.31),
             dict(trade_date="2026-09-07", pre_close=13.31, raw_close=14., open_qfq=15., close_qfq=14.),
         ]
-        context = dict(self.context(bars), today="2026-09-07")
+        context = self.context(bars)
         streak = dict(type="consecutive_limit_up")
         candle = dict(type="today_candle")
         self.assertEqual(evaluate_rule(dict(operator="all", conditions=[streak, candle]), context).status, "matched")
@@ -128,9 +128,12 @@ class UnifiedScreeningTests(unittest.TestCase):
             with self.subTest(direction=direction):
                 quote = dict(self.quote, qfq_price=price, qfq_high=max(10., price))
                 bars = build_screening_bars("600830", self.history, quote)
-                context = dict(self.context(bars), today="2026-09-07")
+                context = self.context(bars)
                 self.assertEqual(evaluate_condition(dict(type="today_candle", direction=direction), context).status, "matched")
-                self.assertEqual(evaluate_condition(dict(type="today_candle"), dict(context, today="2026-09-08")).status, "unavailable")
+
+    def test_today_candle_uses_latest_formal_bar_without_a_current_day_bar(self):
+        context = self.context([dict(trade_date="2026-12-04", open_qfq=10., close_qfq=9.)])
+        self.assertEqual(evaluate_condition(dict(type="today_candle"), context).status, "matched")
 
     def test_high_consolidation_includes_gain_and_sideways_boundaries(self):
         for peak in (125, 160):
