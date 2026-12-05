@@ -47,7 +47,9 @@ src/
     components/
       custom-editor.tsx          自定义条件编辑弹窗
       rule-selector.tsx          预设/收藏条件选择器
-      screening-results.tsx      结果表、本地 K 线和窗口
+      screening-results.tsx      结果表、条件字段、图表标记数据
+      stock-chart-window.tsx      通用本地 K 线窗口和 SVG 图表
+      trading-calendar-status.tsx 首页日历状态和更新入口
       status-widgets.tsx         指标卡和任务进度
       dialogs.tsx                命名、确认、Toast 弹窗
     lib/
@@ -57,11 +59,14 @@ src/
     page.tsx                     首页状态与流程编排
   db/                            SQLite client 与 Drizzle schema
   server/                        Worker 启动、收藏与预设服务
+    trading-calendar.ts          读取本地交易日历并启动刷新
+    screening-condition-fields.ts 筛选条件字段定义及结果映射
 quant_worker/
   providers/                     Tushare、AKShare 等 Provider
   strategy_rules/                预设与自定义条件执行逻辑；旧收藏 JSON 留作备份
   services.py                    同步、复权、指标相关服务
   worker.py                      任务领取与执行
+  trading_calendar.py            拉取并裁剪新浪交易日历
 drizzle/                         SQL migration
 scripts/dev.mjs                  本地开发服务器启动脚本
 ```
@@ -79,12 +84,16 @@ scripts/dev.mjs                  本地开发服务器启动脚本
 
 盘中快照单独通过 AKShare 获取，来源顺序为新浪 → 东方财富 → 腾讯，保存到 `caches` 的 JSON 文件。
 
+首页通过 `/api/trading-calendar` 查询日历状态并触发按需更新。Next.js 调用 Python 从新浪拉取日历，两端共享 `caches/trading-calendar.json`。Python 用它决定是否使用盘中快照筛选，Next.js 个股接口用它决定是否将当天快照合成为临时 K 线。正式历史日线仍由 Tushare 同步流程管理。
+
 ### 4.2 筛选
 
 1. 页面将预设 ID 或自定义 JSON 定义提交到 `POST /api/screening-runs`。
 2. API 校验请求；收藏条件由服务端按用户名从 SQLite 读取并编译。
 3. Worker 执行条件，写入筛选运行记录和结果。
 4. 页面读取 `GET /api/screening-runs/:id` 并显示命中项。
+
+Worker 在条件结果中保留计算明细，例如高位震荡命中时的 `split_date`。Next.js 根据该次运行的条件定义组装结果列和各股票的字段值。结果页负责把配置了图表标记的字段转换为日期、标签及可选样式。通用 K 线组件只按日期绘制标记，股票浏览和历史自选也可复用这一组件。
 
 Worker 将“条件不满足”和“数据不可用”分别写为 `not_matched`、`unavailable`。盘中若没有该股票的有效快照报价或无法构建前复权价格，或者历史数据/指标不足以计算规则，结果为 `unavailable`。结果页汇总不可用数量，命中列表与 EBK 导出只使用 `matched`。
 
