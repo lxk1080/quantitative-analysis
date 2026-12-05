@@ -2,6 +2,8 @@ import "server-only";
 
 import { rawDb } from "@/db/client";
 import { DEFAULT_PRESET_ID } from "@/server/screening-presets";
+import { getConditionFields } from "@/server/screening-condition-fields";
+import type { ScreeningResult } from "@/app/lib/types";
 
 type ScalarRow = { value: number | string | null };
 
@@ -55,13 +57,18 @@ export function getRun(runId: string) {
     `SELECT r.stock_code AS stockCode, s.name, r.status, r.current_price AS currentPrice, r.detail_json AS detail
        FROM screening_results r JOIN securities s ON s.code=r.stock_code
        WHERE r.run_id=? AND r.status='matched' ORDER BY r.stock_code`,
-  ).all(runId);
+  ).all(runId) as ScreeningResult["results"];
   const unavailableStocks = rawDb.prepare(
     `SELECT r.stock_code AS stockCode, COALESCE(s.name, r.stock_code) AS name, r.detail_json AS detail
        FROM screening_results r LEFT JOIN securities s ON s.code=r.stock_code
        WHERE r.run_id=? AND r.status='unavailable' ORDER BY r.stock_code`,
   ).all(runId);
-  return { run, results, unavailableStocks };
+  const job = rawDb.prepare(
+    `SELECT payload_json AS payload FROM sync_jobs
+       WHERE kind='screening' AND json_extract(summary_json, '$.run_id')=?
+       LIMIT 1`,
+  ).get(runId) as { payload: string } | undefined;
+  return { run, ...getConditionFields(job?.payload, results), unavailableStocks };
 }
 
 export function getRunEbk(runId: string): { fileName: string; content: string } | null {

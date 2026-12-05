@@ -69,8 +69,16 @@ export type RuleChoice = {
   config?: CustomConfig;
 };
 
+export type ScreeningConditionField = {
+  key: string;
+  label: string;
+  chartMarker?: boolean;
+  chartMarkerStyle?: { backgroundColor: string; textColor?: string };
+};
+
 export type ScreeningResult = {
   snapshotCapturedAt?: string | null;
+  conditionFields?: ScreeningConditionField[];
   unavailableStocks?: Array<{ stockCode: string; name: string; detail: string }>;
   run: {
     id: string;
@@ -85,6 +93,7 @@ export type ScreeningResult = {
     status: string;
     currentPrice: number | null;
     detail: string;
+    conditionValues?: Record<string, string>;
   }>;
 };
 

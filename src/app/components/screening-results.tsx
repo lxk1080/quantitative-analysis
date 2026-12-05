@@ -13,6 +13,12 @@ export function ScreeningResults({ result, username, ruleTitle }: {
   const [stock, setStock] = useState<ChartStock | null>(null);
   const [use10jqka, setUse10jqka] = useState(false);
   const modeHelpId = useId();
+  const conditionFields = result.conditionFields ?? [];
+  const selectedRow = result.results.find((row) => row.stockCode === stock?.code);
+  const markers = conditionFields.flatMap(({ key, label, chartMarker, chartMarkerStyle }) => {
+    const date = selectedRow?.conditionValues?.[key];
+    return chartMarker && date ? [{ date, label, ...chartMarkerStyle }] : [];
+  });
 
   return (
     <>
@@ -73,6 +79,7 @@ export function ScreeningResults({ result, username, ruleTitle }: {
               <th>名称</th>
               <th>状态</th>
               <th>当前价（前复权）</th>
+              {conditionFields.map(({ key, label }) => <th key={key}>{label}</th>)}
               <th>说明</th>
             </tr>
           </thead>
@@ -104,6 +111,9 @@ export function ScreeningResults({ result, username, ruleTitle }: {
                     <span className={`badge ${row.status}`}>{row.status}</span>
                   </td>
                   <td>{row.currentPrice?.toFixed(2) ?? "-"}</td>
+                  {conditionFields.map(({ key }) => (
+                    <td key={key}>{row.conditionValues?.[key] ?? "—"}</td>
+                  ))}
                   <td title={detail}>{shortDetail(detail)}</td>
                 </tr>
               );
@@ -141,6 +151,7 @@ export function ScreeningResults({ result, username, ruleTitle }: {
         onSelect={setStock}
         onClose={() => setStock(null)}
         watchlist={{ username, ruleTitle }}
+        markers={markers}
       />
     </>
   );

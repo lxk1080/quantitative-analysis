@@ -6,6 +6,12 @@ import { Toast } from "./dialogs";
 import type { StockBar } from "../lib/types";
 
 export type ChartStock = { code: string; name: string };
+export type ChartMarker = {
+  date: string;
+  label: string;
+  backgroundColor?: string;
+  textColor?: string;
+};
 
 type StockChartWindowProps = {
   stock: ChartStock | null;
@@ -13,6 +19,7 @@ type StockChartWindowProps = {
   onSelect: (stock: ChartStock) => void;
   onClose: () => void;
   watchlist?: { username: string; ruleTitle: string };
+  markers?: readonly ChartMarker[];
 };
 
 export function StockChartWindow({
@@ -21,6 +28,7 @@ export function StockChartWindow({
   onSelect,
   onClose,
   watchlist,
+  markers = [],
 }: StockChartWindowProps) {
   const [quote, setQuote] = useState<{
     price: number;
@@ -159,7 +167,13 @@ export function StockChartWindow({
             </div>
           </div>
           <div className="chart-window-body">
-            <LocalKline code={stock.code} onQuote={setQuote} onIndustry={(value) => { setIndustry(value); setIndustryReady(true); }} />
+            <LocalKline
+              key={stock.code}
+              code={stock.code}
+              markers={markers}
+              onQuote={setQuote}
+              onIndustry={(value) => { setIndustry(value); setIndustryReady(true); }}
+            />
             <div className="chart-navigation">
               <span className="chart-position" aria-label={`第 ${stockIndex + 1} 只，共 ${stocks.length} 只`}>
                 {String(stockIndex + 1).padStart(2, "0")}/{String(stocks.length).padStart(2, "0")}
@@ -198,10 +212,12 @@ export function StockChartWindow({
 
 function LocalKline({
   code,
+  markers,
   onQuote,
   onIndustry,
 }: {
   code: string;
+  markers: readonly ChartMarker[];
   onQuote: (quote: { price: number; changePercent: number } | null) => void;
   onIndustry: (industry: string | null) => void;
 }) {
@@ -305,7 +321,7 @@ function LocalKline({
   const visibleBars = bars.slice(visibleStart, visibleStart + visibleCount);
   const width = 740,
     height = 520,
-    top = 48,
+    top = markers.length ? 74 : 48,
     chartBottom = 390,
     volumeTop = 415,
     volumeBottom = 495,
@@ -492,6 +508,35 @@ function LocalKline({
       <text x="413" y="28" fill="#000" fontSize="20">
         DKX {latest.dkx?.toFixed(2) ?? "-"}
       </text>
+      {markers.map(({ date, label, backgroundColor = "var(--navy)", textColor = "#fff" }) => {
+        const index = visibleBars.findIndex((bar) => bar.tradeDate === date);
+        if (index < 0) return null;
+        const x = (index + 0.5) * step;
+        const tipY = y(visibleBars[index].highQfq) - 8;
+        const boxWidth = Math.max(36, Array.from(label).length * 16 + 14);
+        const boxLeft = Math.min(Math.max(1, x - boxWidth / 2), width - boxWidth - 1);
+        const boxHeight = 22;
+        const stemHeight = 12;
+        const boxBottom = tipY - stemHeight;
+        const boxTop = boxBottom - boxHeight;
+        return (
+          <g key={`${date}-${label}`}>
+            <title>{label} · {date}</title>
+            <line x1={x} y1={boxBottom - 1} x2={x} y2={tipY} stroke={backgroundColor} strokeWidth={1.5} />
+            <rect x={boxLeft} y={boxTop} width={boxWidth} height={boxHeight} rx={4} fill={backgroundColor} />
+            <text
+              x={boxLeft + boxWidth / 2}
+              y={boxTop + boxHeight / 2}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill={textColor}
+              fontSize={15}
+            >
+              {label}
+            </text>
+          </g>
+        );
+      })}
       {selectedIndex >= 0 && selectedDate && (
         <g pointerEvents="none">
           <line
