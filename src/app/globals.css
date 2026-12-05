@@ -62,6 +62,9 @@ table { width:100%; border-collapse:collapse; font-size:14px; } th,td { border-b
   content:"";
 }
 .watchlist-stock-preview { margin-inline-start:12px; color:var(--muted); }
+.watchlist-rule-summary { position:relative; display:inline-block; cursor:help; }
+.watchlist-rule-tooltip { position:absolute; z-index:5; bottom:100%; left:50%; transform:translateX(-50%); width:min(380px, 52vw); padding:10px 12px; border-radius:6px; background:#292d32; color:white; font-size:13px; line-height:1.55; white-space:normal; overflow-wrap:anywhere; visibility:hidden; }
+.watchlist-rule-summary:hover .watchlist-rule-tooltip,.watchlist-rule-summary:focus .watchlist-rule-tooltip { visibility:visible; }
 .screening-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0 12px; }
 .screening-summary-tag { max-width:100%; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:var(--paper); font-size:14px; }
 .screening-mode { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }

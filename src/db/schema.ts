@@ -123,6 +123,7 @@ export const dailyWatchlistStocks = sqliteTable("daily_watchlist_stocks", {
   stockCode: text("stock_code").notNull(),
   stockName: text("stock_name").notNull(),
   ruleTitle: text("rule_title").notNull(),
+  ruleSummary: text("rule_summary"),
   industry: text("industry"),
   addedAt: text("added_at").notNull(),
 }, (table) => [primaryKey({ columns: [table.username, table.selectedDate, table.stockCode] })]);

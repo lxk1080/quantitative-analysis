@@ -10,6 +10,7 @@ type Stock = {
   stockCode: string;
   stockName: string;
   ruleTitle: string;
+  ruleSummary: string | null;
   industry: string | null;
   addedAt: string;
 };
@@ -214,7 +215,20 @@ export default function WatchlistsPage() {
                       {item.stockName}
                     </button>
                   </td>
-                  <td>{item.ruleTitle}</td>
+                  <td>
+                    {item.ruleSummary ? (
+                      <span
+                        className="watchlist-rule-summary"
+                        tabIndex={0}
+                        aria-describedby={`watchlist-rule-${item.stockCode}`}
+                      >
+                        {item.ruleTitle}
+                        <span id={`watchlist-rule-${item.stockCode}`} className="watchlist-rule-tooltip" role="tooltip">
+                          {item.ruleSummary}
+                        </span>
+                      </span>
+                    ) : item.ruleTitle}
+                  </td>
                   <td>{item.industry ?? "暂无"}</td>
                   <td>
                     <button

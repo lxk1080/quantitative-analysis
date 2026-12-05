@@ -5,10 +5,11 @@ import { useId, useState } from "react";
 import { StockChartWindow, type ChartStock } from "./stock-chart-window";
 import type { ScreeningResult } from "../lib/types";
 
-export function ScreeningResults({ result, username, ruleTitle }: {
+export function ScreeningResults({ result, username, ruleTitle, ruleSummary }: {
   result: ScreeningResult;
   username: string;
   ruleTitle: string;
+  ruleSummary?: string;
 }) {
   const [stock, setStock] = useState<ChartStock | null>(null);
   const [use10jqka, setUse10jqka] = useState(false);
@@ -150,7 +151,7 @@ export function ScreeningResults({ result, username, ruleTitle }: {
         stocks={result.results.map(({ stockCode, name }) => ({ code: stockCode, name }))}
         onSelect={setStock}
         onClose={() => setStock(null)}
-        watchlist={{ username, ruleTitle }}
+        watchlist={{ username, ruleTitle, ruleSummary }}
         markers={markers}
       />
     </>

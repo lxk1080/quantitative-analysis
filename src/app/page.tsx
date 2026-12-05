@@ -39,8 +39,11 @@ export default function HomePage() {
   const [screeningLoading, setScreeningLoading] = useState(false);
   const [useExistingRealtime, setUseExistingRealtime] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
-  const [result, setResult] = useState<ScreeningResult | null>(null);
-  const [resultRuleTitle, setResultRuleTitle] = useState("");
+  const [result, setResult] = useState<{
+    data: ScreeningResult;
+    ruleTitle: string;
+    ruleSummary?: string;
+  } | null>(null);
   const [choices, setChoices] = useState<RuleChoice[]>([]);
   const [selected, setSelected] = useState<RuleChoice | null>(null);
   const [selectorOpen, setSelectorOpen] = useState(false);
@@ -194,7 +197,6 @@ export default function HomePage() {
     setBusy(true);
     setScreeningLoading(true);
     setResult(null);
-    setResultRuleTitle(selected.title);
     setJob({ status: "queued", progressCurrent: 0, progressTotal: 0 });
     setMessage(`正在按“${selected.title}”筛选…`);
     const response = await fetch("/api/screening-runs", {
@@ -204,6 +206,7 @@ export default function HomePage() {
         ruleId: selected.id,
         mode: "intraday",
         useExistingRealtime,
+        ruleSummary: selected.id === "custom-rule" ? customSummary(custom) : undefined,
         definition:
           selected.id === "custom-rule" ? customDefinition : undefined,
       }),
@@ -211,6 +214,8 @@ export default function HomePage() {
     const payload = (await response.json()) as {
       error?: string;
       jobId: string;
+      ruleTitle?: string;
+      ruleSummary?: string;
     };
     if (!response.ok) {
       setBusy(false);
@@ -243,7 +248,11 @@ export default function HomePage() {
       { cache: "no-store" },
     );
     if (resultResponse.ok) {
-      setResult((await resultResponse.json()) as ScreeningResult);
+      setResult({
+        data: (await resultResponse.json()) as ScreeningResult,
+        ruleTitle: payload.ruleTitle ?? selected.title,
+        ruleSummary: payload.ruleSummary,
+      });
     }
     setScreeningLoading(false);
     setMessage("筛选完成。");
@@ -431,7 +440,14 @@ export default function HomePage() {
           <span>正在筛选…</span>
         </div>
       )}
-      {result && username && <ScreeningResults result={result} username={username} ruleTitle={resultRuleTitle} />}
+      {result && username && (
+        <ScreeningResults
+          result={result.data}
+          username={username}
+          ruleTitle={result.ruleTitle}
+          ruleSummary={result.ruleSummary}
+        />
+      )}
       {usernameLoaded && !username && <UsernameGate onSave={saveUsername} />}
       {selectorOpen && (
         <RuleSelector

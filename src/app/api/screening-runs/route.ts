@@ -8,11 +8,14 @@ import { launchWorkerOnce } from "@/server/worker-launcher";
 import { collectionDefinition } from "@/server/custom-collections";
 import { getUserCollection } from "@/server/user-collections";
 import { usernameFromRequest } from "@/server/username";
+import { getScreeningPresets } from "@/server/screening-presets";
+import { customSummary, initialCustom } from "@/app/lib/custom-conditions";
 
 const requestSchema = z.object({
   ruleId: z.string().min(1),
   mode: z.enum(["post_close", "intraday"]).default("post_close"),
   useExistingRealtime: z.boolean().default(false),
+  ruleSummary: z.string().trim().min(1).max(4000).optional(),
   definition: z.object({
     version: z.number().int().optional(),
     operator: z.literal("all"),
@@ -35,11 +38,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请至少启用一个自定义条件" }, { status: 400 });
   }
   if (!getDashboardStatus().ready) return NextResponse.json({ error: "请先初始化数据库" }, { status: 409 });
+  const preset = getScreeningPresets().find((item) => item.id === actualRuleId);
+  const ruleSummary = collection
+    ? customSummary({
+        ...initialCustom,
+        ...collection.config,
+        excludeSt: collection.config.excludeSt === true,
+        excludeStar: collection.config.excludeStar === true,
+        excludeBj: collection.config.excludeBj === true,
+      })
+    : actualRuleId === "custom-rule" ? parsed.data.ruleSummary : preset?.description;
   const id = randomUUID();
   const now = new Date().toISOString();
   rawDb.prepare(
     "INSERT INTO sync_jobs(id, kind, payload_json, status, created_at) VALUES (?, 'screening', ?, 'queued', ?)",
   ).run(id, JSON.stringify({ rule_id: actualRuleId, rule_title: collection?.title, mode: parsed.data.mode, definition: actualDefinition, use_existing_realtime: parsed.data.useExistingRealtime }), now);
   launchWorkerOnce();
-  return NextResponse.json({ jobId: id }, { status: 202 });
+  return NextResponse.json({
+    jobId: id,
+    ruleTitle: collection?.title ?? preset?.title,
+    ruleSummary: ruleSummary || undefined,
+  }, { status: 202 });
 }

@@ -6,6 +6,7 @@ export type WatchlistStock = {
   stockCode: string;
   stockName: string;
   ruleTitle: string;
+  ruleSummary: string | null;
   industry: string | null;
   addedAt: string;
 };
@@ -50,7 +51,8 @@ export function getWatchlistDay(
   if (!day) return null;
   return rawDb
     .prepare(
-      `SELECT stock_code AS stockCode,stock_name AS stockName,rule_title AS ruleTitle,industry,added_at AS addedAt
+      `SELECT stock_code AS stockCode,stock_name AS stockName,rule_title AS ruleTitle,
+        rule_summary AS ruleSummary,industry,added_at AS addedAt
     FROM daily_watchlist_stocks WHERE username=? AND selected_date=? ORDER BY added_at,stock_code`,
     )
     .all(username, date) as WatchlistStock[];
@@ -61,6 +63,7 @@ export function addWatchlistStock(
   stockCode: string,
   ruleTitle: string,
   industry: string | null,
+  ruleSummary: string | null = null,
 ) {
   const security = rawDb
     .prepare("SELECT name FROM securities WHERE code=?")
@@ -77,9 +80,10 @@ export function addWatchlistStock(
     return rawDb
       .prepare(
         `INSERT OR IGNORE INTO daily_watchlist_stocks
-      (username,selected_date,stock_code,stock_name,rule_title,industry,added_at) VALUES (?,?,?,?,?,?,?)`,
+      (username,selected_date,stock_code,stock_name,rule_title,industry,added_at,rule_summary)
+      VALUES (?,?,?,?,?,?,?,?)`,
       )
-      .run(username, date, stockCode, security.name, ruleTitle, industry, now);
+      .run(username, date, stockCode, security.name, ruleTitle, industry, now, ruleSummary);
   })();
   return {
     status: result.changes ? ("added" as const) : ("exists" as const),

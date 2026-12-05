@@ -20,7 +20,7 @@ type StockChartWindowProps = {
   stocks: readonly ChartStock[];
   onSelect: (stock: ChartStock) => void;
   onClose: () => void;
-  watchlist?: { username: string; ruleTitle: string };
+  watchlist?: { username: string; ruleTitle: string; ruleSummary?: string };
   markers?: readonly ChartMarker[];
 };
 
@@ -67,13 +67,13 @@ export function StockChartWindow({
 
   async function addToWatchlist() {
     if (!stock || !watchlist || adding) return;
-    const { username, ruleTitle } = watchlist;
+    const { username, ruleTitle, ruleSummary } = watchlist;
     setAdding(true);
     try {
       const response = await fetch("/api/watchlists", {
         method: "POST",
         headers: { "content-type": "application/json", "x-quant-username": username },
-        body: JSON.stringify({ stockCode: stock.code, ruleTitle, industry }),
+        body: JSON.stringify({ stockCode: stock.code, ruleTitle, ruleSummary, industry }),
       });
       const data = await response.json() as { status?: string; error?: string };
       setAddError(!response.ok);

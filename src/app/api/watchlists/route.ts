@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 const addSchema = z.object({
   stockCode: z.string().regex(/^\d{6}$/),
   ruleTitle: z.string().trim().min(1).max(80),
+  ruleSummary: z.string().trim().min(1).max(4000).optional(),
   industry: z.string().trim().max(100).nullable(),
 });
 
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
     parsed.data.stockCode,
     parsed.data.ruleTitle,
     parsed.data.industry,
+    parsed.data.ruleSummary,
   );
   if (result.status === "not_found")
     return NextResponse.json({ error: "股票不存在" }, { status: 404 });
